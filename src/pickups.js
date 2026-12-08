@@ -9,6 +9,7 @@ import { Buckets } from './city.js';
 const CAP = 900;
 export class Coins {
   constructor(scene) {
+    this.popped = [];
     // moneta con bordo rialzato e spigoli morbidi (profilo al tornio)
     const prof = [[0, -0.03], [0.21, -0.03], [0.25, -0.055], [0.315, -0.048], [0.346, 0], [0.315, 0.048], [0.25, 0.055], [0.21, 0.03], [0, 0.03]];
     const geo = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 20);
@@ -47,7 +48,7 @@ export class Coins {
     for (const c of this.list) {
       if (c.state === 2) continue;
       if (c.state === 0) {
-        if (c.seg === pl.seg && Math.abs(c.s - pl.s) < 0.95 && Math.abs(c.x - pl.x) < 0.95 && Math.abs(c.y - (pl.y + (pl.sliding ? 0.45 : 0.9))) < 1.05) { this.kill(c); got++; continue; }
+        if (c.seg === pl.seg && Math.abs(c.s - pl.s) < 0.95 && Math.abs(c.x - pl.x) < 0.95 && Math.abs(c.y - (pl.y + (pl.sliding ? 0.45 : 0.9))) < 1.05) { this.popped.push(c.wx, c.wy, c.wz); this.kill(c); got++; continue; }
         if (magnet) {
           const dx = c.wx - px, dz = c.wz - pz;
           if (dx * dx + dz * dz < 81) c.state = 1;
@@ -57,7 +58,7 @@ export class Coins {
         const k = 1 - Math.exp(-dt * 12);
         c.wx += (px - c.wx) * k; c.wz += (pz - c.wz) * k; c.wy += (py - c.wy) * k;
         const dx = c.wx - px, dz = c.wz - pz, dy = c.wy - py;
-        if (dx * dx + dz * dz + dy * dy < 0.5) { this.kill(c); got++; continue; }
+        if (dx * dx + dz * dz + dy * dy < 0.5) { this.popped.push(c.wx, c.wy, c.wz); this.kill(c); got++; continue; }
       }
       this._q.setFromAxisAngle(this._y, t * 3.2 + c.ph);
       this._p.set(c.wx, c.wy + Math.sin(t * 2.5 + c.ph) * 0.06, c.wz);

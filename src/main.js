@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { initPrims } from './geo.js';
 import { initTextures, setAniso, TEX } from './textures.js';
-import { initMaterials, MAT, CURVE } from './materials.js';
+import { initMaterials, MAT, CURVE, CAMPOS, shadowize } from './materials.js';
 import { initPools, HEROES, flyPigeon } from './characters.js';
 import { Track } from './track.js';
 import { PATTERNS } from './obstacles.js';
@@ -17,6 +17,8 @@ import { clamp, lerp, lerpAngle, pick } from './util.js';
 import { UI } from './ui.js';
 import { Intro, STOMP_S } from './intro.js';
 import { Brawl, FIGHT, CLEAR } from './brawl.js';
+import { makeClouds } from './sky.js';
+import { FX } from './fx.js';
 
 const DEBUG = location.hash === '#debug';
 
@@ -64,10 +66,40 @@ const skyline = new THREE.Mesh(skylineGeo, MAT.skyline);
 skyline.renderOrder = -1; skyline.frustumCulled = false;
 scene.add(skyline);
 scene.fog = new THREE.Fog(0xdcd4c7, 40, 195);
+const clouds = makeClouds(scene);
 const hemi = new THREE.HemisphereLight(0xfff4e4, 0x7a6c5e, 2.1);
 const sun = new THREE.DirectionalLight(0xffecd0, 2.3);
 sun.position.set(-0.5, 1, 0.35);
-scene.add(hemi, sun);
+scene.add(hemi, sun, sun.target);
+// ombre vere del sole: la mappa segue la zona inquadrata e si sposta a passi di un texel (niente sfarfallio)
+const SUN_DIR = new THREE.Vector3(-0.22, 1, 0.15).normalize();
+const SH = 46;
+let shadowsOn = true, shadowSize = 2048;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+sun.castShadow = true;
+sun.shadow.mapSize.set(shadowSize, shadowSize);
+Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 20, far: 260 });
+sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.05; sun.shadow.radius = 2.2;
+sun.shadow.intensity = 0.72;
+const SH_R = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN_DIR).normalize(), SH_U = new THREE.Vector3().crossVectors(SUN_DIR, SH_R);
+const _f = new THREE.Vector3(), _d = new THREE.Vector3();
+function placeSun() {
+  camera.getWorldDirection(_d); _d.y = 0; if (_d.lengthSq() < 1e-6) _d.set(0, 0, -1); _d.normalize();
+  _f.copy(camera.position).addScaledVector(_d, 28); _f.y = 0;
+  const tx = (2 * SH) / shadowSize;
+  const a = _f.dot(SH_R), b = _f.dot(SH_U);
+  _f.addScaledVector(SH_R, Math.round(a / tx) * tx - a).addScaledVector(SH_U, Math.round(b / tx) * tx - b);
+  sun.target.position.copy(_f); sun.position.copy(_f).addScaledVector(SUN_DIR, 130);
+  sun.target.updateMatrixWorld();
+}
+function setShadows(on, size = shadowSize) {
+  shadowsOn = on; sun.castShadow = on;
+  MAT.shadow.visible = !on;
+  if (size !== shadowSize) { shadowSize = size; sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+}
+MAT.shadow.visible = false;
 
 // ---------- Mondo ----------
 Save.load();
@@ -81,8 +113,10 @@ const chase = new Chase(scene);
 const intro = new Intro({ player, chase });
 const heroOf = (id) => HEROES.find((h) => h.id === id) || HEROES[0];
 player.setHero(heroOf(Save.data.sel).spec);
+shadowize(player.group); for (const r of chase.rigs) shadowize(r.root);
 
-const env = { top: new THREE.Color(), hor: new THREE.Color(), fog: new THREE.Color(), hs: new THREE.Color(), hg: new THREE.Color(), sun: new THREE.Color(), near: 40, far: 195, hemi: 2, sunI: 2, metro: 0 };
+const env = { top: new THREE.Color(), hor: new THREE.Color(), fog: new THREE.Color(), hs: new THREE.Color(), hg: new THREE.Color(), sun: new THREE.Color(), near: 40, far: 195, hemi: 2, sunI: 2, metro: 0, glow: 0.2 };
+const _w = new THREE.Color(0xffffff);
 const _c = new THREE.Color();
 let envZone = 'centro';
 let fogEvent = 0;
@@ -105,6 +139,11 @@ function stepEnv(dt, instant) {
   sun.color.copy(env.sun); sun.intensity = env.sunI;
   MAT.skyline.color.copy(env.hor).multiplyScalar(0.78).lerp(env.top, 0.15);
   MAT.skyline.opacity = (1 - env.metro) * (fe ? 0.1 : 0.7);
+  // nuvole tinte dal colore dell'orizzonte (rosate al tramonto, grigie nella nebbia); aloni più forti col buio
+  clouds.mat.color.copy(env.hor).lerp(_w, 0.62).lerp(env.fog, fe ? 0.85 : 0);
+  clouds.mesh.visible = env.metro < 0.6;
+  env.glow = lerp(env.glow, fe ? FOG_EVENT.glow : (z.glow ?? 0.2), k);
+  MAT.halo.opacity = env.glow;
 }
 
 // ---------- Stato della partita ----------
@@ -121,7 +160,17 @@ const DEATH = {
 const AMBUSH_LINES = ['Fermo lì, infame!', 'Dove c***o vai?', 'Oh! Vieni qua, sfigato!', 'Ti buco, fra!', 'Mo\u2019 ti sistemo!'];
 let ambush = null;
 // la rissa quando ti prendono
+scene.add(camera); // le righe di velocità sono figlie della telecamera
+const fx = new FX(scene, camera);
+// polvere ai piedi del giocatore (dx: spostamento laterale, back: dietro di lui)
+function feetDust(n, spread, size, back = 0, side = 0, col) {
+  const fx_ = -Math.sin(player.yaw), fz_ = -Math.cos(player.yaw);
+  fx.puff(player.wx - fx_ * back + fz_ * -side, Math.max(0, player.y) + 0.06, player.wz - fz_ * back + fx_ * side, n, spread, size, col);
+}
+let slideFx = 0, trailFx = 0;
+const fwdX = () => -Math.sin(player.yaw), fwdZ = () => -Math.cos(player.yaw);
 const brawl = new Brawl(scene);
+shadowize(brawl.group);
 let brawlPending = false, brawlEnd = Infinity, nextBonk = 0;
 function stopBrawl() { brawl.stop(); brawlPending = false; brawlEnd = Infinity; player.hidden = false; player.ko = false; chase.hidden = false; }
 const QUIPS = ['«Le TN non si toccano, infame!»', '«Mo\u2019 le pulisci con la lingua, fra!»', '«Te l\u2019avevo detto: sei morto!»', '«Bro, ti abbiamo aperto!»', '«Così impari, sfigato!»', '«Erano nuove, co****ne!»'];
@@ -151,16 +200,17 @@ const game = {
   track,
   ev(type, data) {
     switch (type) {
-      case 'jump': snd.jump(); stat('jumps'); break;
-      case 'slide': snd.slide(); stat('slides'); break;
-      case 'lane': snd.lane(); break;
-      case 'turn': snd.turn(); stat('turnsRun'); break;
+      case 'jump': snd.jump(); stat('jumps'); feetDust(3, 0.3, 0.13); break;
+      case 'land': feetDust(7, 0.55, 0.17); break;
+      case 'slide': snd.slide(); stat('slides'); feetDust(5, 0.45, 0.16, 0.25); break;
+      case 'lane': snd.lane(); feetDust(3, 0.25, 0.12, 0.15); break;
+      case 'turn': snd.turn(); stat('turnsRun'); feetDust(4, 0.45, 0.15, 0.1); break;
       case 'stumble':
-        snd.stumble(); shakeAmt = 0.35; bubbleNext = 0;
+        snd.stumble(); shakeAmt = 0.35; bubbleNext = 0; feetDust(9, 0.7, 0.2, -0.4);
         if (data && (data.kind === 'tiktok' || data.kind === 'balletto')) UI.toast('«Ehi! Il mio video!»', '#ff4fa0', 1.4);
         break;
       case 'shield': snd.shield(); UI.toast('Il panettone ti ha salvato!', '#f2b23a', 1.8); stat('shields'); break;
-      case 'smash': snd.smash(); break;
+      case 'smash': snd.smash(); feetDust(8, 0.8, 0.22, -1.0); fx.sparks(player.wx + fwdX() * 1.0, 1.0, player.wz + fwdZ() * 1.0, 10, '#fff3b0', 4); break;
       case 'feathers': UI.feathers(); snd.pigeons(); break;
       default: break;
     }
@@ -252,7 +302,7 @@ const handlers = {
     worldFresh = false;
     UI.show(null); UI.hud(false); UI.resetHUD(); UI.bars(true); UI.skip(true);
     state = 'scene'; camBlend = 1; blendSrc = null;
-    runCoins = 0; viral = 0; doneThisRun = []; bubbleNext = 2.5; tutT = 0; ambush = null;
+    runCoins = 0; viral = 0; doneThisRun = []; bubbleNext = 2.5; tutT = 0; ambush = null; fx.clear();
     missions.startRun();
     player.locked = true;
     snd.startMusic(); snd.setProx(0);
@@ -292,12 +342,12 @@ const handlers = {
       d.coins -= h.price; d.owned.push(id); snd.power();
     } else snd.click();
     d.sel = id; Save.save();
-    player.setHero(h.spec);
+    player.setHero(h.spec); shadowize(player.group);
     UI.renderShop(HEROES, d);
   },
 };
 UI.init(handlers);
-if (DEBUG) window.__mr = { get state() { return state; }, player, track, chase, handlers, coins, get runCoins() { return runCoins; }, renderer, Save, intro, MAT, CURVE, scene, camera, PATTERNS, game, brawl, get deathT() { return deathT; } };
+if (DEBUG) window.__mr = { get state() { return state; }, player, track, chase, handlers, coins, get runCoins() { return runCoins; }, renderer, Save, intro, MAT, CURVE, scene, camera, PATTERNS, game, brawl, fx, get deathT() { return deathT; } };
 
 // fine della scenetta: parte la corsa
 function handoff() {
@@ -347,7 +397,7 @@ function runCam(dt, o) {
   const py = Math.max(-0.5, player.y);
   o.px = ax - fx * P.back; o.pz = az - fz * P.back; o.py = P.up + py * 0.5;
   o.lx = ax + fx * P.ahead; o.lz = az + fz * P.ahead; o.ly = P.lookUp + py * 0.35;
-  o.fov = P.fov + (player.turbo > 0 ? 9 : 0);
+  o.fov = P.fov + (player.turbo > 0 ? 9 : 0) + clamp((player.speed - 14) / 14, 0, 1) * 4;
 }
 let menuView = 'main';
 function shopCam(t, o) {
@@ -409,7 +459,8 @@ function frame(now) {
   requestAnimationFrame(frame);
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.1) dt = 0.1;
-  if (state === 'pause') { updateCamera(0); renderer.render(scene, camera); return; }
+  if (DEBUG && window.__ts != null) dt *= window.__ts; // rallentatore per i test
+  if (state === 'pause') { updateCamera(0); CAMPOS.value.copy(camera.position); placeSun(); renderer.render(scene, camera); return; }
   T += dt;
   TEX.water.offset.set(T * 0.03, T * 0.06);
   const port = camera.aspect < 0.8;
@@ -428,6 +479,7 @@ function frame(now) {
       camBlend = Math.min(1, camBlend + dt / 1.1);
       if (camBlend > 0.35) player.locked = false;
     }
+    fx.carry(fwdX() * player.v, fwdZ() * player.v);
     player.update(dt, game);
     player.visual(dt, T);
     chase.update(dt, T, player, player.speed);
@@ -457,8 +509,31 @@ function frame(now) {
   // monete
   const got = coins.update(T, dt, player, state === 'run' && player.magnet > 0);
   if (got && state === 'run') { const n = got * (viral > 0 ? 2 : 1); runCoins += n; snd.coin(); stat('coinsRun', n); stat('coins', n); }
+  // scintille dove hai preso le monete
+  for (let i = 0; i < coins.popped.length; i += 3) fx.sparks(coins.popped[i], coins.popped[i + 1], coins.popped[i + 2], 5, viral > 0 ? '#ff8fd0' : '#ffe066', 2.6);
+  coins.popped.length = 0;
+  if (state === 'run' && player.alive) {
+    // polvere mentre scivoli, scia luminosa e scintille del monopattino
+    if (player.sliding && !player.air) { slideFx -= dt; if (slideFx <= 0) { slideFx = 0.06; feetDust(1, 0.25, 0.13, 0.3); } }
+    if (player.turbo > 0) {
+      fx.trail.push(player.wx - fwdX() * 0.5, Math.max(0, player.y) + 0.04, player.wz - fwdZ() * 0.5, T);
+      trailFx -= dt;
+      if (trailFx <= 0) { trailFx = 0.08; fx.sparks(player.wx - fwdX() * 0.55, Math.max(0, player.y) + 0.12, player.wz - fwdZ() * 0.55, 1, '#5ff2dc', 1.4, 0.06, 0.7); }
+    }
+  }
+  fx.update(dt, T);
   stepEnv(dt, false);
   updateCamera(dt);
+  // righe di velocità: forti col turbo, leggere quando vai fortissimo
+  {
+    const on = state === 'run' && player.alive;
+    const target = !on ? 0 : player.turbo > 0 ? 1 : clamp((player.speed - 19) / 8, 0, 1) * 0.55;
+    // punto di fuga della strada (con la curvatura del mondo)
+    const ax = player.wx + fwdX() * 70, az = player.wz + fwdZ() * 70, ddx = ax - camera.position.x, ddz = az - camera.position.z;
+    _v.set(ax, 1.2 - CURVE.value * (ddx * ddx + ddz * ddz), az).project(camera);
+    const tb = player.turbo > 0;
+    fx.lines.update(dt, target, clamp(_v.x, -0.4, 0.4), clamp(_v.y, -0.2, 0.6), innerWidth, innerHeight, tb ? 0.8 : 1, 1, tb ? 0.95 : 1);
+  }
   // fumetto sopra il capo dei maranza
   chase.headPos(_v, bubbleWho); _v.project(camera);
   UI.bubbleAt((_v.x * 0.5 + 0.5) * innerWidth, (-_v.y * 0.5 + 0.5) * innerHeight, _v.z < 1 && Math.abs(_v.x) < 1.2);
@@ -468,6 +543,7 @@ function frame(now) {
     ambush.rigs[0].head.getWorldPosition(_v); _v.y += 0.42; _v.project(camera);
     UI.bubbleAt((_v.x * 0.5 + 0.5) * innerWidth, (-_v.y * 0.5 + 0.5) * innerHeight, _v.z < 1 && Math.abs(_v.x) < 1.2, 'bubble3');
   }
+  CAMPOS.value.copy(camera.position); placeSun(); clouds.update(camera.position, T);
   renderer.render(scene, camera);
   // la qualità si adatta al telefono anche nel menu e nella scenetta, così l'animazione iniziale resta fluida
   if (state === 'run' || state === 'menu' || state === 'scene') adaptQuality(dt);
@@ -533,7 +609,6 @@ function runLogic(dt) {
   if (player.magnet > 0) pw.push({ key: 'magnete', label: 'Calamita', color: POWER.magnete.color, frac: player.magnet / POWER.magnete.dur });
   if (viral > 0) pw.push({ key: 'virale', label: 'Virale ×2', color: POWER.virale.color, frac: viral / POWER.virale.dur });
   UI.powers(pw);
-  UI.speed(player.turbo > 0);
   const th = player.threat / THREAT_TIME;
   UI.danger(th > 0 ? 0.35 + 0.35 * th + Math.sin(T * 9) * 0.08 : 0);
   const prox = clamp(1 - (chase.gap - CHASE_NEAR) / (CHASE_FAR - CHASE_NEAR), 0, 1);
@@ -571,6 +646,9 @@ function adaptQuality(dt) {
   const avg = perfAcc / perfN;
   perfAcc = 0; perfN = 0; perfT = 0;
   if (avg > 0.024 && dpr > 1) { dpr = Math.max(1, dpr - 0.25); renderer.setPixelRatio(dpr); resize(); }
+  // già al minimo: prima ombre più leggere, poi niente ombre (tornano le macchie sotto i piedi)
+  else if (avg > 0.026 && shadowsOn && shadowSize > 1024) setShadows(true, 1024);
+  else if (avg > 0.028 && shadowsOn) setShadows(false);
   else if (avg < 0.0135 && dpr < Math.min(DPR_MAX, 1.75)) { dpr = Math.min(DPR_MAX, dpr + 0.25); renderer.setPixelRatio(dpr); resize(); }
 }
 
@@ -585,7 +663,7 @@ function boot() {
   requestAnimationFrame((t) => { last = t; frame(t); });
   Save.initRemote(() => {
     snd.setOn(Save.data.audio !== false);
-    player.setHero(heroOf(Save.data.sel).spec);
+    player.setHero(heroOf(Save.data.sel).spec); shadowize(player.group);
     missions.ensure();
     if (state === 'menu') refreshMenu();
   });

@@ -123,6 +123,46 @@ function paintUpper(st) {
   return mkTex(c);
 }
 
+// Graffiti (atlante 4x4 celle 256x128, sfondo trasparente): lettere gonfie con contorno, ombra, sgocciolature
+const GRAFF = [
+  ['ZEBBI', '#ff3d7f', '#ffd21f', '#1b1030'], ['FRA', '#19c3b0', '#b8ff5a', '#0d2030'], ['TN', '#ff6a13', '#ffe14d', '#2a0d00'],
+  ['MILANO', '#7b5cff', '#ff8bd1', '#120a2a'], ['BRO', '#ffd21f', '#ff6a13', '#2a1a00'], ['SFAMO', '#e2482d', '#ffb347', '#2a0a05'],
+  ['ZIO', '#42d4ff', '#ffffff', '#062030'], ['MRZ', '#9bff3d', '#19c3b0', '#0a2010'], ['WOW', '#ff4fd8', '#7df9ff', '#1a0626'], ['RAGA', '#ffe14d', '#ff3d7f', '#21060f'],
+];
+export const GRAFF_N = GRAFF.length;
+function paintGraffiti() {
+  const W = 1024, H = 512, c = cv(W, H), x = c.getContext('2d');
+  x.clearRect(0, 0, W, H);
+  GRAFF.forEach(([txt, c1, c2, outl], i) => {
+    const ox = (i % 4) * 256, oy = Math.floor(i / 4) * 128;
+    x.save(); x.beginPath(); x.rect(ox + 2, oy + 2, 252, 124); x.clip();
+    x.translate(ox + 128, oy + 62); x.rotate(-0.09 + Math.random() * 0.08);
+    const size = Math.min(76, 206 / (txt.length * 0.74));
+    x.font = `900 ${size.toFixed(0)}px "Arial Black", "Arial Bold", Impact, sans-serif`;
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+    // nuvoletta di fondo
+    x.fillStyle = shade(c2, 0.25); x.globalAlpha = 0.5;
+    for (let k = 0; k < 7; k++) { x.beginPath(); x.arc((k - 3) * 30 + (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 18, 26 + Math.random() * 12, 0, Math.PI * 2); x.fill(); }
+    x.globalAlpha = 1;
+    x.lineWidth = 15; x.strokeStyle = outl; x.strokeText(txt, 0, 0);
+    x.fillStyle = outl; x.fillText(txt, 5, 6);
+    const g = x.createLinearGradient(0, -size / 2, 0, size / 2); g.addColorStop(0, c2); g.addColorStop(0.55, c1); g.addColorStop(1, shade(c1, -0.25));
+    x.fillStyle = g; x.fillText(txt, 0, 0);
+    x.lineWidth = 2.5; x.strokeStyle = 'rgba(255,255,255,0.9)'; x.strokeText(txt, -1.5, -1.5);
+    // sgocciolature
+    x.fillStyle = c1;
+    for (let k = 0; k < 5; k++) { const dx = (Math.random() - 0.5) * size * txt.length * 0.6, dh = 8 + Math.random() * 18; x.fillRect(dx, size * 0.3, 4, dh); x.beginPath(); x.arc(dx + 2, size * 0.3 + dh, 3, 0, Math.PI * 2); x.fill(); }
+    // stelline
+    x.fillStyle = '#ffffff';
+    for (let k = 0; k < 3; k++) { const sx = (Math.random() - 0.5) * 200, sy = (Math.random() - 0.5) * 80; x.fillRect(sx - 1, sy - 6, 2, 12); x.fillRect(sx - 6, sy - 1, 12, 2); }
+    x.restore();
+  });
+  return mkTex(c, { repeat: false });
+}
+export function graffUV(i) {
+  const col = i % 4, row = Math.floor(i / 4), e = 2 / 1024, f = 2 / 512;
+  return [col / 4 + e, 1 - (row + 1) / 4 + f, (col + 1) / 4 - e, 1 - row / 4 - f];
+}
 function paintGlass(st) {
   const W = 256, H = 256, c = cv(W, H), x = c.getContext('2d');
   for (let fy = 0; fy < 2; fy++) for (let px = 0; px < 4; px++) {
@@ -553,6 +593,7 @@ export function initTextures() {
   TEX.blob = radial('rgba(0,0,0,0.55)', 'rgba(0,0,0,0)');
   TEX.glow = radial('rgba(255,255,255,1)', 'rgba(255,255,255,0)');
   TEX.signs = paintSigns();
+  TEX.graffiti = paintGraffiti();
   TEX.tramSide = paintTramSide();
   TEX.tramFront = paintTramFront();
   TEX.skyline = paintSkyline();

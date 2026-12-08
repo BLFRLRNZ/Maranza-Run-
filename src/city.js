@@ -1,19 +1,32 @@
 import * as THREE from 'three';
 import { M, PRIM, GeoBuilder } from './geo.js';
 import { MAT } from './materials.js';
-import { FACADE, SIGN, signUV } from './textures.js';
+import { FACADE, SIGN, signUV, shade, graffUV, GRAFF_N } from './textures.js';
 import { HW, CURB, D, FOOT } from './config.js';
 import { rand, randInt, pick, chance } from './util.js';
 
 // Raccoglie le geometrie per materiale e crea una mesh per materiale
+const _hc = new THREE.Color();
 export class Buckets {
-  constructor() { this.m = new Map(); }
+  constructor() { this.m = new Map(); this.halos = []; }
+  // alone luminoso intorno a una luce (visibile soprattutto la sera e in metro)
+  halo(x, y, z, size, hex = '#ffd9a0') { _hc.set(hex); this.halos.push(x, y, z, size, _hc.r, _hc.g, _hc.b); }
   get(mat) {
     let b = this.m.get(mat);
     if (!b) { b = new GeoBuilder({ colors: !!mat.vertexColors }); this.m.set(mat, b); }
     return b;
   }
   flush(group, owned) {
+    if (this.halos.length) {
+      const n = this.halos.length / 7, p = new Float32Array(n * 3), c = new Float32Array(n * 3), sz = new Float32Array(n);
+      for (let i = 0; i < n; i++) { const o = i * 7; p.set(this.halos.slice(o, o + 3), i * 3); sz[i] = this.halos[o + 3]; c.set(this.halos.slice(o + 4, o + 7), i * 3); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('hsize', new THREE.BufferAttribute(sz, 1));
+      owned.push(g);
+      const pts = new THREE.Points(g, MAT.halo); pts.matrixAutoUpdate = false; pts.renderOrder = 3; pts.frustumCulled = false;
+      group.add(pts);
+      this.halos = [];
+    }
     for (const [mat, b] of this.m) {
       if (b.empty) continue;
       const geo = b.build();
@@ -96,6 +109,61 @@ export function building(B, F, w, styleName, floors, opt = {}) {
       for (const [c0, c1] of parts) if (c1 - c0 > 1.5) fBox(pr, F, c0, c1, -1.9, 0, 4.6, 4.82, 'front bottom top left right');
     }
   }
+  // rilievi: davanzali e cornici delle finestre (allineati alle finestre dipinte), che col sole fanno ombra
+  if (!glass) {
+    const tall = st.kind === 'balcony' || st.kind === 'ringhiera';
+    const bw = w / bays, hw = (20 / 128) * bw;
+    pr.color(shade(st.cornice, 0.04));
+    for (let f = 0; f < floors; f++) {
+      const y0 = gH + f * fH, yb = y0 + (tall ? 0.17 : 0.25) * fH, yt = y0 + (tall ? 0.83 : 0.766) * fH;
+      for (let i = 0; i < bays; i++) {
+        const ac = (i + 0.5) * bw;
+        if (!free(ac - hw - 0.3, ac + hw + 0.3, yb)) continue;
+        if (!tall) fBox(pr, F, ac - hw - 0.2, ac + hw + 0.2, -0.17, 0.02, yb - 0.14, yb - 0.03, 'front top bottom left right');
+        fBox(pr, F, ac - hw - 0.14, ac + hw + 0.14, -0.12, 0.02, yt + 0.07, yt + 0.19, 'front top bottom left right');
+      }
+    }
+  } else if (st.kind === 'glass') {
+    // lamelle verticali sulle torri di vetro
+    pr.color('#cfd6dc');
+    const bw = w / bays;
+    for (let k = 1; k < bays * 2; k++) { const a = k * bw / 2; fBox(pr, F, a - 0.05, a + 0.05, -0.26, 0.02, gH, h - 0.1, 'front left right'); }
+  }
+  // tetto chiuso (il mondo curvo fa vedere i tetti in lontananza), comignoli, antenne e sopraelevazioni
+  pr.color(glass ? '#59616a' : '#8c6a58');
+  fBox(pr, F, 0.01, w - 0.01, glass ? 0.02 : -0.5, dep - 0.02, h + 0.1, h + 0.16, 'top');
+  const top = h + 0.16, roofD = Math.max(2.2, Math.min(dep - 1, 6));
+  if (!glass) {
+    if (w > 8 && Math.random() < 0.3) {
+      pr.color(shade(st.wall, -0.06)); fBox(pr, F, w * 0.25, w * 0.72, 2.2, roofD + 2, top, top + 2.6, 'front top left right');
+      pr.color(st.cornice); fBox(pr, F, w * 0.25 - 0.15, w * 0.72 + 0.15, 2.05, roofD + 2.15, top + 2.6, top + 2.8, 'front top left right');
+    }
+    const nc = 1 + Math.floor(Math.random() * 3);
+    for (let k = 0; k < nc; k++) {
+      const a = rand(0.7, w - 0.7), d = rand(0.9, roofD), hc = rand(0.8, 1.4);
+      pr.color(pick(['#9a6a52', '#b88a6e', '#7d6a60']));
+      pr.add(PRIM.box, fMat(F, a, d, top + hc / 2).multiply(M(0, 0, 0, 0, 0, 0, 0.5, hc, 0.5)));
+      pr.color('#5b4a42'); pr.add(PRIM.box, fMat(F, a, d, top + hc + 0.06).multiply(M(0, 0, 0, 0, 0, 0, 0.66, 0.12, 0.66)));
+    }
+    if (Math.random() < 0.45) {
+      const a = rand(1, w - 1), d = rand(1, roofD);
+      pr.color('#3a3a3a'); pr.add(PRIM.cylLo, fMat(F, a, d, top + 0.9).multiply(M(0, 0, 0, 0, 0, 0, 0.025, 1.8, 0.025)));
+      for (const yy of [1.25, 1.6]) pr.add(PRIM.cylLo, fMat(F, a, d, top + yy).multiply(M(0, 0, 0, 0, 0, Math.PI / 2, 0.015, yy === 1.25 ? 1.0 : 0.7, 0.015)));
+    }
+  } else {
+    pr.color('#8d969e');
+    for (let k = 0; k < 2; k++) pr.add(PRIM.box, fMat(F, rand(1.5, w - 1.5), rand(1.5, roofD), top + 0.45).multiply(M(0, 0, 0, 0, 0, 0, rand(1.2, 2.2), 0.9, rand(1, 1.6))));
+    pr.color('#3a3a3a'); pr.add(PRIM.cylLo, fMat(F, rand(1, w - 1), rand(1, roofD), top + 1.6).multiply(M(0, 0, 0, 0, 0, 0, 0.04, 3.2, 0.04)));
+  }
+  // graffiti al piano terra
+  if (!glass && opt.graffiti !== false && Math.random() < 0.55) {
+    const gb = B.get(MAT.graffiti);
+    for (let k = Math.random() < 0.3 ? 2 : 1; k > 0; k--) {
+      const gw = rand(2.3, 3.1), a0 = rand(0.3, Math.max(0.35, w - gw - 0.3)), y0 = rand(0.15, 0.55);
+      if (!free(a0, a0 + gw)) continue;
+      fQuad(gb, F, a0, a0 + gw, -0.03, y0, y0 + gw / 2, graffUV(randInt(0, GRAFF_N - 1)));
+    }
+  }
   if (st.kind === 'balcony') {
     const rail = B.get(MAT.rail);
     for (let f = 0; f < floors; f++) for (let i = 0; i < bays; i++) {
@@ -105,6 +173,14 @@ export function building(B, F, w, styleName, floors, opt = {}) {
       pr.color(st.frame); fBox(pr, F, ac - 0.95, ac + 0.95, -0.65, 0, y - 0.14, y, 'front bottom top left right');
       fQuad(rail, F, ac - 0.95, ac + 0.95, -0.63, y, y + 0.95, [0, 0, 3, 1]);
       fBox(rail, F, ac - 0.95, ac + 0.95, -0.63, 0, y, y + 0.95, 'left right', [0, 0, 1, 1]);
+      // vasi con le piante
+      if (Math.random() < 0.55) for (const da of [-0.62, 0.6]) {
+        if (Math.random() < 0.35) continue;
+        const p = P(F, ac + da, -0.3, 0);
+        pr.color('#b5553a'); pr.add(PRIM.box, M(p[0], y + 0.12, p[2], 0, 0, 0, 0.26, 0.24, 0.26));
+        pr.color(pick(['#4f8a3a', '#3f7a35', '#6aa04a'])); pr.add(PRIM.ico0, M(p[0], y + 0.42, p[2], 0, 0, 0, 0.24, 0.22, 0.24));
+        if (Math.random() < 0.6) { pr.color(pick(['#e8487f', '#ffd21f', '#ff6a13', '#f4f1ea'])); for (let q = 0; q < 3; q++) pr.add(PRIM.sphLo, M(p[0] + rand(-0.12, 0.12), y + 0.55 + rand(0, 0.08), p[2] + rand(-0.12, 0.12), 0, 0, 0, 0.05)); }
+      }
     }
   }
   if (st.kind === 'ringhiera') {
@@ -186,7 +262,7 @@ export function cableLamps(B, sA, sB, spacing, catenary = false) {
     pr.box(-HW, h - 0.02, -s - 0.02, HW, h + 0.02, -s + 0.02, 'py ny pz nz');
     pr.add(PRIM.cylLo, M(0, h - 0.25, -s, 0, 0, 0, 0.03, 0.5, 0.03));
     pr.color('#3a3d40'); pr.add(PRIM.cone, M(0, h - 0.55, -s, 0, 0, 0, 0.42, 0.28, 0.42));
-    gl.color('#ffe2a0'); gl.add(PRIM.sphLo, M(0, h - 0.72, -s, 0, 0, 0, 0.17));
+    gl.color('#ffe2a0'); gl.add(PRIM.sphLo, M(0, h - 0.72, -s, 0, 0, 0, 0.17)); B.halo(0, h - 0.75, -s, 2.6);
     if (catenary) { pr.color('#2b2b2b'); pr.add(PRIM.cylLo, M(0, 7.2, -s, 0, 0, 0, 0.015, 2.4, 0.015)); }
   }
   if (catenary) { pr.color('#303030'); pr.box(-0.02, 6.0, -sB, 0.02, 6.04, -sA, 'ny pz nz px nx'); }
@@ -250,6 +326,7 @@ export function tramPortal(B, F, aC) {
   gl.color('#ff9a1f'); gl.add(PRIM.sphLo, L(M(ow + 0.6, 3.6, depth + 0.42, 0, 0, 0, 0.08)));
   pr.color('#2a2a2a'); pr.add(PRIM.box, L(M(-ow - 0.6, 4.35, depth + 0.3, 0, 0, 0, 0.1, 0.1, 0.5)));
   gl.color('#ffe2a0'); gl.add(PRIM.sph, L(M(-ow - 0.6, 4.1, depth + 0.5, 0, 0, 0, 0.17)));
+  { const q = tp(-ow - 0.6, 4.1, depth + 0.5); B.halo(q[0], q[1], q[2], 2.2); }
   const a = signUV(SIGN.ATTENTI);
   B.get(MAT.signs).quad(tp(-w + 0.1, 1.6, depth + 0.15), tp(-ow - 0.1, 1.6, depth + 0.15), tp(-ow - 0.1, 1.86, depth + 0.15), tp(-w + 0.1, 1.86, depth + 0.15), nz, a);
 }
@@ -264,7 +341,7 @@ export function bufferStop(B, s, viewFrom) {
     const x0 = -W / 2 + (i * W) / n;
     pr.box(x0, 0.6, z + f * 0.17 - 0.11, x0 + W / n, 0.94, z + f * 0.17 + 0.11, 'px nx py ny pz nz');
   }
-  gl.color('#ff2a2a'); gl.add(PRIM.sph, M(0, 1.1, z + f * 0.05, 0, 0, 0, 0.13));
+  gl.color('#ff2a2a'); gl.add(PRIM.sph, M(0, 1.1, z + f * 0.05, 0, 0, 0, 0.13)); B.halo(0, 1.1, z + f * 0.05, 1.4, '#ff4a3a');
   pr.color('#2a2a2a'); pr.add(PRIM.cylLo, M(0, 1.0, z, 0, 0, 0, 0.04, 0.16, 0.04));
 }
 // Palina della fermata con il cartello (si vede da entrambi i lati)
@@ -345,7 +422,7 @@ export function tunnel(B, sA, sB, cA, cB, mask = [true, true]) {
   }
   B.get(MAT.metroCeil).quad([HW, H, -cA], [-HW, H, -cA], [-HW, H, -cB], [HW, H, -cB], [0, -1, 0], [0, 0, HW, (cB - cA) / 2]);
   const gl = B.get(MAT.glow); gl.color('#fff4d6');
-  for (let s = cA + 3; s < cB - 1.5; s += 6) for (const x of [-1.9, 1.9]) gl.box(x - 0.13, H - 0.07, -s - 1.4, x + 0.13, H - 0.01, -s + 1.4, 'ny pz nz px nx');
+  for (let s = cA + 3; s < cB - 1.5; s += 6) for (const x of [-1.9, 1.9]) { gl.box(x - 0.13, H - 0.07, -s - 1.4, x + 0.13, H - 0.01, -s + 1.4, 'ny pz nz px nx'); B.halo(x, H - 0.15, -s, 2.4, '#fff1d0'); }
 }
 export function metroDecor(B, sA, sB) {
   const sb = B.get(MAT.signs), sl = B.get(MAT.signsLit), pr = B.get(MAT.prop);
@@ -360,6 +437,12 @@ export function metroDecor(B, sA, sB) {
     if (side > 0) sb.quad([xp, 0.62, -s - 1.45], [xp, 0.62, -s + 1.45], [xp, 1.58, -s + 1.45], [xp, 1.58, -s - 1.45], [-1, 0, 0], uvp);
     else sb.quad([xp, 0.62, -s + 1.45], [xp, 0.62, -s - 1.45], [xp, 1.58, -s - 1.45], [xp, 1.58, -s + 1.45], [1, 0, 0], uvp);
     if (k % 3 === 0) bench(pr, side * (HW - 0.45), s + 4, side > 0 ? -Math.PI / 2 : Math.PI / 2);
+    // graffiti tra un manifesto e l'altro
+    if (Math.random() < 0.6) {
+      const gb = B.get(MAT.graffiti), u = graffUV(randInt(0, GRAFF_N - 1)), xg = side * (HW - 0.05), s0 = s + 2.2, s1 = s + 5.0, y0 = rand(1.7, 2.3), y1 = y0 + 1.4;
+      if (side > 0) gb.quad([xg, y0, -s0], [xg, y0, -s1], [xg, y1, -s1], [xg, y1, -s0], [-1, 0, 0], u);
+      else gb.quad([xg, y0, -s1], [xg, y0, -s0], [xg, y1, -s0], [xg, y1, -s1], [1, 0, 0], u);
+    }
   }
   for (let s = sA + 14; s < sB - 6; s += 34) {
     const name = pick([SIGN.DUOMO, SIGN.CAIROLI, SIGN.CORDUSIO]);

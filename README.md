@@ -49,6 +49,9 @@ Tutto è generato nel codice, senza immagini o modelli esterni: palazzi, monumen
 - Personaggi cartoon con testa grande, arti morbidi fatti al tornio e scarpe sagomate; gli oggetti piccoli hanno spigoli smussati e gli alberi chiome morbide.
 - Il mondo è curvo: le cose lontane scendono sotto l'orizzonte (lo fa lo shader di tutti i materiali, in `src/materials.js`). Per questo le superfici lunghe vengono suddivise in pezzi di 8 m.
 - Colori vivi con un tone mapping un po' più saturo, luce di sole calda e ombre azzurrine, antialiasing sempre attivo.
+- Ombre vere del sole: palazzi, tram e personaggi proiettano ombre sulla strada (anche loro seguono la curvatura del mondo). Se il telefono fatica, la qualità delle ombre scende da sola e al limite tornano le ombre semplici.
+- Facciate con davanzali, cornici, comignoli, antenne, vasi sui balconi e graffiti al piano terra; cielo con nuvole che cambiano colore con la zona e aloni attorno ai lampioni (più forti al tramonto dei Navigli e in metro).
+- Effetti in corsa: polvere quando atterri, scivoli, cambi corsia o inciampi, scintille sulle monete, scia luminosa del monopattino e righe di velocità quando vai fortissimo.
 - Il percorso è fatto di tratti dritti uniti da incroci (a destra, a sinistra o a T) generati all'infinito, con un controllo che evita che le strade si sovrappongano.
 - I salvataggi restano sul dispositivo; nella versione pubblicata su Claude si sincronizzano anche con il profilo.
 
@@ -62,6 +65,8 @@ Tutto è generato nel codice, senza immagini o modelli esterni: palazzi, monumen
 | `src/obstacles.js` | ostacoli e righe di ostacoli per zona |
 | `src/characters.js` | personaggi, pose e animazioni, piccioni |
 | `src/player.js`, `src/chase.js` | il giocatore e i maranza che lo inseguono |
+| `src/brawl.js` | la rissa a fumetto quando ti prendono |
+| `src/sky.js`, `src/fx.js` | nuvole, polvere, scintille, scia del monopattino e righe di velocità |
 | `src/pickups.js` | monete e bonus |
 | `src/textures.js`, `src/materials.js` | texture disegnate su canvas e materiali |
 | `src/audio.js` | base trap e suoni generati con Web Audio |

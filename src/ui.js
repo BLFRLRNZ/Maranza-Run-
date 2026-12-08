@@ -29,7 +29,7 @@ export const UI = {
   show(name) {
     for (const s of this.screens) $(s).hidden = s !== name;
   },
-  hud(on) { $('hud').hidden = !on; if (!on) { this.powers([]); this.danger(0); this.speed(false); } },
+  hud(on) { $('hud').hidden = !on; if (!on) { this.powers([]); this.danger(0); } },
   loading(on) { $('loading').hidden = !on; },
   setHUD(dist, coins) {
     const d = nf(dist), c = nf(coins);
@@ -91,7 +91,6 @@ export const UI = {
     b.style.transform = `translate(${(cx - w / 2).toFixed(1)}px, ${(cy - hgt).toFixed(1)}px)`;
   },
   danger(v) { const el = $('vignette'); const o = v.toFixed(2); if (this.last.v !== o) { el.style.opacity = o; this.last.v = o; } },
-  speed(on) { $('speed').classList.toggle('on', !!on); },
   feathers() {
     const box = $('feathers');
     let html = '';

@@ -1,3 +1,4 @@
+import { shadowize } from './materials.js';
 import * as THREE from 'three';
 import { CHASE_FAR, CHASE_NEAR } from './config.js';
 import { makeRig, POOL, poseRun, poseAngry, posePoint, poseIdle, poseDance, makeShadow, smoothRig } from './characters.js';
@@ -21,7 +22,7 @@ export class Chase {
     specs.push(POOL.riccio);
     this.voices = specs.map((sp) => sp.voice || null);
     for (const sp of specs) {
-      const r = makeRig(sp); this.scene.add(r.root); this.rigs.push(r);
+      const r = makeRig(sp); shadowize(r.root); this.scene.add(r.root); this.rigs.push(r);
       const sh = makeShadow(0.95); this.scene.add(sh); this.shadows.push(sh);
     }
   }

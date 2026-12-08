@@ -5,7 +5,7 @@ import { Buckets, sidewalks, strip, cutRanges, cableLamps, tramRails, bufferStop
 import { duomo, castello, galleria, boscoVerticale, unicredit, hadid, startPiazza } from './landmarks.js';
 import { makeRow, updateObstacle, mkPiccioni, tramFromTunnel, LX } from './obstacles.js';
 import { makePowerMesh } from './pickups.js';
-import { MAT } from './materials.js';
+import { MAT, shadowize } from './materials.js';
 import { SIGN } from './textures.js';
 import { M, PRIM } from './geo.js';
 import { rand, randInt, pick, chance, clamp, weighted } from './util.js';
@@ -243,7 +243,7 @@ export class Track {
         const side = -seg.canal;
         if (!freeAt(side, s)) continue;
         pr.color('#2b2b2b'); pr.add(PRIM.cylLo, M(side * (CURB + 0.5), 2, -s, 0, 0, 0, 0.07, 4, 0.07));
-        gl.color('#ffd89a'); gl.add(PRIM.sphLo, M(side * (CURB + 0.5), 4.15, -s, 0, 0, 0, 0.22));
+        gl.color('#ffd89a'); gl.add(PRIM.sphLo, M(side * (CURB + 0.5), 4.15, -s, 0, 0, 0, 0.22)); B.halo(side * (CURB + 0.5), 4.15, -s, 3.0);
       }
     } else if (seg.zone === 'moderno') {
       for (let s = sideS + 7; s < sideE - 5; s += rand(13, 18)) for (const side of [-1, 1]) {
@@ -255,7 +255,7 @@ export class Track {
       for (let s = sideS + 12; s < sideE - 4; s += 22) for (const side of [-1, 1]) {
         if (!freeAt(side, s)) continue;
         pr.color('#3a3f44'); pr.add(PRIM.cylLo, M(side * (CURB + 0.2), 3, -s, 0, 0, 0, 0.06, 6, 0.06));
-        gl.color('#f4f8ff'); gl.add(PRIM.box, M(side * (CURB - 0.15), 6, -s, 0, 0, 0, 0.8, 0.08, 0.25));
+        gl.color('#f4f8ff'); gl.add(PRIM.box, M(side * (CURB - 0.15), 6, -s, 0, 0, 0, 0.8, 0.08, 0.25)); B.halo(side * (CURB - 0.15), 5.9, -s, 2.6, '#eef4ff');
       }
     }
     if (!seg.parent) {
@@ -266,6 +266,7 @@ export class Track {
     for (const ob of seg.obs) g.add(ob.mesh);
     for (const p of seg.powerups) g.add(p.mesh);
     B.flush(g, seg.owned);
+    shadowize(g);
     this.scene.add(g);
   }
   modernSides(B, seg, Z, fl, s0, s1) {

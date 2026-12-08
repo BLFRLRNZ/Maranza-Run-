@@ -44,8 +44,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 <style>
 #vignette{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 52%,rgba(200,20,30,.55) 100%)}
-#speed{position:absolute;inset:-20%;pointer-events:none;opacity:0;transition:opacity .3s;background:repeating-conic-gradient(from 0deg,rgba(255,255,255,.14) 0deg 1.2deg,rgba(255,255,255,0) 1.2deg 9deg);-webkit-mask:radial-gradient(circle,transparent 38%,#000 75%);mask:radial-gradient(circle,transparent 38%,#000 75%);animation:spin 1.6s linear infinite}
-#speed.on{opacity:1}
 @keyframes spin{to{transform:rotate(360deg)}}
 #feathers{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 #feathers i{position:absolute;top:-12%;width:calc(26px*var(--s));height:calc(9px*var(--s));border-radius:50% 50% 50% 50%/60% 60% 40% 40%;background:linear-gradient(90deg,#9aa1ab,#eef0f2 60%,#c9ced4);transform:rotate(var(--r));opacity:0}
@@ -74,6 +72,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .bub::after{content:"";position:absolute;left:50%;bottom:-8px;margin-left:-8px;border:8px solid transparent;border-top-color:#fff;border-bottom:0}
 #bubble2{background:#e9fbf8;border:2px solid var(--t)}
 #bubble2::after{border-top-color:var(--t)}
+#vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 85% 75% at 50% 46%,rgba(0,0,0,0) 62%,rgba(20,10,30,.26) 100%)}
 #bubble3{background:#ffe9e4;border:2px solid #e2482d;color:#7a1b0c}
 #bubble3::after{border-top-color:#e2482d}
 #bars{position:absolute;inset:0;pointer-events:none}
@@ -89,8 +88,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 @keyframes bonk{0%{opacity:1;transform:translate(-50%,-50%) scale(.2) rotate(var(--r))}22%{opacity:1;transform:translate(-50%,-50%) scale(1.15) rotate(var(--r))}36%{transform:translate(-50%,-50%) scale(1) rotate(var(--r))}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-58%) scale(.95) rotate(var(--r))}}
 @keyframes pow{0%{opacity:1;transform:translate(-50%,-50%) scale(0) rotate(-10deg)}14%{opacity:1;transform:translate(-50%,-50%) scale(1.18) rotate(-6deg)}24%{transform:translate(-50%,-50%) scale(1) rotate(-8deg)}78%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.06) rotate(-8deg)}}
 </style>
+<div id="vig"></div>
 <div id="vignette"></div>
-<div id="speed"></div>
 <div id="feathers"></div>
 <div id="hud" hidden>
   <div class="hud-l">

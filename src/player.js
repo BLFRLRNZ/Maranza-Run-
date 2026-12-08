@@ -120,7 +120,7 @@ export class Player {
       this.vy -= GRAVITY * dt; this.y += this.vy * dt;
       if (!gap && !this.falling && this.y <= 0) {
         this.y = 0; this.vy = 0;
-        if (this.air) { this.air = false; if (this.slideQueued) { this.slideQueued = false; this.slide = SLIDE_TIME; game.ev('slide'); } }
+        if (this.air) { this.air = false; game.ev('land'); if (this.slideQueued) { this.slideQueued = false; this.slide = SLIDE_TIME; game.ev('slide'); } }
       } else if (gap && this.y < 0) {
         this.falling = true;
         if (this.y < -1.1) { this.die(gap.water ? 'conca' : 'scavo', game); return; }
