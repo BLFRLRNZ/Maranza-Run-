@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CHASE_FAR, CHASE_NEAR } from './config.js';
-import { makeRig, POOL, poseRun, poseAngry, posePoint, poseIdle, makeShadow } from './characters.js';
+import { makeRig, POOL, poseRun, poseAngry, posePoint, poseIdle, poseDance, makeShadow, smoothRig } from './characters.js';
 import { damp, pick } from './util.js';
 
 // I maranza seguono la scia del giocatore
@@ -23,7 +23,7 @@ export class Chase {
       const sh = makeShadow(0.95); this.scene.add(sh); this.shadows.push(sh);
     }
   }
-  reset() { this.trail = []; this.gap = CHASE_NEAR + 0.4; this.closing = false; this.blend = 0; }
+  reset() { this.trail = []; this.gap = CHASE_NEAR + 0.4; this.closing = false; this.blend = 0; this.hidden = false; }
   stage(i, x, z, yaw, y = 0) {
     const r = this.rigs[i];
     r.root.position.set(x, y, z); r.root.rotation.y = yaw; r.root.visible = true;
@@ -82,11 +82,27 @@ export class Chase {
       r.root.position.set(p.x + rx * lat, p.y, p.z + rz * lat);
       if (this.blend > 0) { let k = 1 - this.blend / 0.7; k = k * k * (3 - 2 * k); r.root.position.lerpVectors(this.from[i], r.root.position, k); }
       r.root.rotation.y = p.yaw;
-      r.root.visible = this.gap < CHASE_FAR - 1.5 || this.closing;
+      r.root.visible = !this.hidden && (this.gap < CHASE_FAR - 1.5 || this.closing);
       if (this.closing && this.gap < 1.4) poseAngry(r, t + i);
       else { r.ph += dt * (Math.min(speed, 22) * 0.6 + 2); poseRun(r, r.ph + i * 1.3); }
+      if (this.blend > 0) smoothRig(r, 1 - Math.exp(-dt * 10));
       this.shadows[i].position.set(r.root.position.x, 0.035, r.root.position.z);
       this.shadows[i].visible = r.root.visible;
+    });
+  }
+  // dopo le botte: in piedi intorno al giocatore steso, uno lo indica e gli altri ballano
+  surround(pl, t) {
+    const fx = -Math.sin(pl.yaw), fz = -Math.cos(pl.yaw), rx = Math.cos(pl.yaw), rz = -Math.sin(pl.yaw);
+    const spots = [[-2.6, 0.25], [-1.45, -1.5], [-1.2, 1.55]];
+    this.rigs.forEach((r, i) => {
+      const [b, l] = spots[i];
+      const x = pl.wx + fx * b + rx * l, z = pl.wz + fz * b + rz * l;
+      r.root.position.set(x, 0, z);
+      const cx = pl.wx - fx * 1.0, cz = pl.wz - fz * 1.0;
+      r.root.rotation.y = Math.atan2(-(cx - x), -(cz - z)) + (i ? 0 : 0.25);
+      r.root.visible = true;
+      if (i === 0) posePoint(r, t); else poseDance(r, t + i * 0.37, i - 1);
+      this.shadows[i].position.set(x, 0.035, z); this.shadows[i].visible = true;
     });
   }
   headPos(out, i = 0) {

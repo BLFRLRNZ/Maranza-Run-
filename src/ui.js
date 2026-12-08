@@ -69,6 +69,17 @@ export const UI = {
   },
   bars(on) { $('bars').classList.toggle('on', !!on); },
   skip(on) { $('skip').hidden = !on; },
+  // scritte da fumetto che saltano fuori dalla rissa
+  bonk(text, x, y) {
+    if (!this.bk) this.bk = { i: 0, els: [...document.querySelectorAll('.bonk')] };
+    const el = this.bk.els[this.bk.i++ % this.bk.els.length];
+    if (!el) return;
+    el.textContent = text;
+    el.style.left = x.toFixed(0) + 'px'; el.style.top = y.toFixed(0) + 'px';
+    el.style.setProperty('--r', (Math.random() * 34 - 17).toFixed(0) + 'deg');
+    el.style.setProperty('--c', ['#ffd21f', '#ff6a13', '#19c3b0', '#ff4fa0', '#ffffff'][Math.floor(Math.random() * 5)]);
+    el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
+  },
   pow(text) { const p = $('pow'); p.textContent = text; p.classList.remove('go'); void p.offsetWidth; p.classList.add('go'); },
   bubbleAt(x, y, visible, id = 'bubble') {
     const b = $(id);

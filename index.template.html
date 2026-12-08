@@ -84,6 +84,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .skipb{position:absolute;right:14px;bottom:calc(9vh + 14px);min-height:44px;padding:.5em 1em;border:0;border-radius:999px;background:rgba(248,239,226,.92);color:var(--ink);font-weight:800;font-size:15px;box-shadow:0 3px 0 rgba(0,0,0,.35)}
 #pow{position:absolute;left:50%;top:58%;transform:translate(-50%,-50%) scale(0);pointer-events:none;font-family:Bungee,Impact,'Arial Black',sans-serif;font-size:clamp(30px,10vw,58px);line-height:1;color:var(--ink);background:#ffd21f;padding:.9em 1.15em;clip-path:polygon(50% 0%,60% 17%,80% 5%,78% 28%,100% 32%,84% 49%,98% 67%,75% 70%,79% 94%,58% 81%,47% 100%,38% 79%,15% 93%,20% 69%,0% 61%,17% 47%,3% 26%,26% 25%,23% 3%,41% 17%);opacity:0}
 #pow.go{animation:pow 1.3s ease-out forwards}
+.bonk{position:absolute;left:0;top:0;transform:translate(-50%,-50%) scale(0);pointer-events:none;font-family:Bungee,Impact,'Arial Black',sans-serif;font-size:clamp(19px,6vw,32px);line-height:1;color:#16151b;background:var(--c,#ffd21f);padding:.62em .8em;clip-path:polygon(50% 0%,60% 17%,80% 5%,78% 28%,100% 32%,84% 49%,98% 67%,75% 70%,79% 94%,58% 81%,47% 100%,38% 79%,15% 93%,20% 69%,0% 61%,17% 47%,3% 26%,26% 25%,23% 3%,41% 17%);opacity:0}
+.bonk.go{animation:bonk .6s ease-out forwards}
+@keyframes bonk{0%{opacity:1;transform:translate(-50%,-50%) scale(.2) rotate(var(--r))}22%{opacity:1;transform:translate(-50%,-50%) scale(1.15) rotate(var(--r))}36%{transform:translate(-50%,-50%) scale(1) rotate(var(--r))}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-58%) scale(.95) rotate(var(--r))}}
 @keyframes pow{0%{opacity:1;transform:translate(-50%,-50%) scale(0) rotate(-10deg)}14%{opacity:1;transform:translate(-50%,-50%) scale(1.18) rotate(-6deg)}24%{transform:translate(-50%,-50%) scale(1) rotate(-8deg)}78%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.06) rotate(-8deg)}}
 </style>
 <div id="vignette"></div>
@@ -104,6 +107,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 <div id="bubble" class="bub" hidden></div>
 <div id="bubble2" class="bub" hidden></div>
 <div id="bubble3" class="bub" hidden></div>
+<div class="bonk"></div><div class="bonk"></div><div class="bonk"></div><div class="bonk"></div><div class="bonk"></div>
 <button id="skip" class="skipb" hidden>Salta ›</button>
 
 <style>

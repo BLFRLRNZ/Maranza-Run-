@@ -16,6 +16,7 @@ import { FWD, LANE_W, THREAT_TIME, CHASE_FAR, CHASE_NEAR } from './config.js';
 import { clamp, lerp, lerpAngle, pick } from './util.js';
 import { UI } from './ui.js';
 import { Intro, STOMP_S } from './intro.js';
+import { Brawl, FIGHT, CLEAR } from './brawl.js';
 
 const DEBUG = location.hash === '#debug';
 
@@ -112,15 +113,20 @@ let T = 0, camBlend = 1, deathT = 0, deathKind = null, blendSrc = null, bubbleWh
 let runCoins = 0, viral = 0, doneThisRun = [], lastZone = null, quip = '';
 let shakeAmt = 0, bubbleNext = 0, tutT = 0;
 const DEATH = {
-  presi: 'Ti hanno preso!', muro: 'Hai sbattuto contro un palazzo!', scavo: 'Sei finito nello scavo!', conca: 'Sei finito nel Naviglio!',
+  presi: 'Ti hanno pestato!', muro: 'Hai sbattuto contro un palazzo!', scavo: 'Sei finito nello scavo!', conca: 'Sei finito nel Naviglio!',
   tram: 'Hai preso in pieno il tram!', cantiere: 'Ti sei schiantato nel cantiere!', ponteggio: 'Hai preso il ponteggio in testa!',
   saracinesca: 'Hai preso la saracinesca in testa!', lavori: 'Hai sbattuto contro i lavori!',
   agguato: 'Il maranza col coltello ti ha beccato!',
 };
-const AMBUSH_LINES = ['Fermo lì!', 'Dove vai, fra?', 'Vieni qua!', 'Ti faccio vedere io!', 'Oh! Tu!'];
+const AMBUSH_LINES = ['Fermo lì, infame!', 'Dove c***o vai?', 'Oh! Vieni qua, sfigato!', 'Ti buco, fra!', 'Mo\u2019 ti sistemo!'];
 let ambush = null;
-const QUIPS = ['«Fra, le mie TN!»', '«Bro, adesso le pulisci tu.»', '«Ti abbiamo preso, fra!»', '«Le TN non si toccano.»', '«Fra, erano nuove!»'];
-const CHASE_LINES = ['Fra, fermati!', 'Le mie TN!!', 'Vieni qua!', 'Bro, ti prendo!', 'Fermo lì, fra!', 'Erano nuove!!'];
+// la rissa quando ti prendono
+const brawl = new Brawl(scene);
+let brawlPending = false, brawlEnd = Infinity, nextBonk = 0;
+function stopBrawl() { brawl.stop(); brawlPending = false; brawlEnd = Infinity; player.hidden = false; player.ko = false; chase.hidden = false; }
+const QUIPS = ['«Le TN non si toccano, infame!»', '«Mo\u2019 le pulisci con la lingua, fra!»', '«Te l\u2019avevo detto: sei morto!»', '«Bro, ti abbiamo aperto!»', '«Così impari, sfigato!»', '«Erano nuove, co****ne!»'];
+const CHASE_LINES = ['Fermo lì, infame!', 'Ti apro, fra!', 'Dove c***o scappi?', 'Le mie TN, co****ne!', 'Sei morto, zio!', 'Corri corri, tanto ti becco!', 'Ti sfondo, giuro!', 'Torna qua, sfigato!', 'Fra, ti faccio nero!'];
+const BONKS = ['POW!', 'SBAM!', 'BONK!', 'STOK!', 'PAF!', 'TUNF!', 'CIAF!', 'KRAK!', 'ZOT!'];
 
 function stat(name, n = 1) {
   const done = missions.bump(name, n);
@@ -171,7 +177,9 @@ const game = {
     shakeAmt = kind === 'presi' ? 0.2 : 0.6;
     quip = pick(QUIPS);
     bubbleWho = 0;
-    UI.bubble(quip.replace(/[«»]/g, ''), 2.2);
+    // se non sei finito in una buca o nel Naviglio, ti raggiungono e ti riempiono di botte
+    brawlPending = kind !== 'scavo' && kind !== 'conca';
+    if (!brawlPending) UI.bubble(quip.replace(/[«»]/g, ''), 2.2);
   },
 };
 
@@ -220,6 +228,7 @@ function newWorld() {
   chase.build();
   chase.reset();
   intro.seg0 = root;
+  stopBrawl();
   intro.setup();
   track.ensure(root, 0, 6);
   lastZone = 'centro'; envZone = 'centro'; fogEvent = 0;
@@ -242,7 +251,8 @@ const handlers = {
     missions.startRun();
     player.locked = true;
     snd.startMusic(); snd.setProx(0);
-    intro.start(full);
+    stopBrawl();
+    intro.start(full, camS);
   },
   skip() { if (state === 'scene') intro.skip(); },
   open(name) {
@@ -282,7 +292,7 @@ const handlers = {
   },
 };
 UI.init(handlers);
-if (DEBUG) window.__mr = { get state() { return state; }, player, track, chase, handlers, coins, get runCoins() { return runCoins; }, renderer, Save, intro, MAT, CURVE, scene, camera, PATTERNS };
+if (DEBUG) window.__mr = { get state() { return state; }, player, track, chase, handlers, coins, get runCoins() { return runCoins; }, renderer, Save, intro, MAT, CURVE, scene, camera, PATTERNS, game, brawl, get deathT() { return deathT; } };
 
 // fine della scenetta: parte la corsa
 function handoff() {
@@ -290,7 +300,7 @@ function handoff() {
   blendSrc = { ...intro.cam };
   state = 'run'; camBlend = 0;
   player.beginRun(STOMP_S);
-  player.locked = true;
+  player.locked = true; player.blendT = 0.35;
   chase.reset(); chase.startBlend();
   UI.bars(false); UI.skip(false); UI.hud(true);
   UI.toast('SCAPPA!', '#ff6a13', 1.3);
@@ -299,11 +309,11 @@ function handoff() {
 }
 function sceneFx(k) {
   if (k === 'step') snd.footstep();
-  else if (k === 'stomp') { snd.squish(); UI.pow('SQUISH!'); }
+  else if (k === 'stomp') { snd.stomp(); snd.bleep(0.06); UI.pow('CA**O!!'); }
   else if (k === 'scratch') { snd.stopMusic(); snd.scratch(); }
-  else if (k === 'shout') { snd.startMusic(); snd.setProx(1); snd.pigeons(); bubbleWho = 0; UI.bubble('FRA… LE MIE TN!!', 0.9); }
-  else if (k === 'oops') UI.bubble('Ops… scusa?', 1.0, 'bubble2');
-  else if (k === 'm3') { bubbleWho = 2; UI.bubble('Erano nuove!!', 0.85); }
+  else if (k === 'shout') { snd.startMusic(); snd.setProx(1); snd.pigeons(); bubbleWho = 0; UI.bubble('LE MIE TN, INFAME!!', 0.95); }
+  else if (k === 'oops') UI.bubble('Ops… erano tarocche?', 1.0, 'bubble2');
+  else if (k === 'm3') { bubbleWho = 2; UI.bubble('Raga, apriamolo!!', 0.85); }
 }
 function endRun(quit = false) {
   const d = Save.data;
@@ -346,7 +356,8 @@ function shopCam(t, o) {
 }
 function caughtCam(o) {
   const yaw = player.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
-  o.px = player.wx + fx * 4.4 + rx * 1.8; o.pz = player.wz + fz * 4.4 + rz * 1.8; o.py = 2.1;
+  const d = brawl.active ? 5.3 : 4.4;
+  o.px = player.wx + fx * d + rx * 1.9; o.pz = player.wz + fz * d + rz * 1.9; o.py = brawl.active ? 2.4 : 2.1;
   o.lx = player.wx - fx * 1.5; o.lz = player.wz - fz * 1.5; o.ly = 1.1;
   o.fov = camera.aspect < 0.8 ? 70 : 58;
 }
@@ -398,7 +409,7 @@ function frame(now) {
   TEX.water.offset.set(T * 0.03, T * 0.06);
   const port = camera.aspect < 0.8;
   if (state === 'menu' || state === 'loading') {
-    intro.idle(T, port);
+    intro.idle(T, port, dt);
     trackEvents.length = 0;
     track.update(dt, T, player, trackEvents);
   } else if (state === 'scene') {
@@ -431,10 +442,12 @@ function frame(now) {
     if (state === 'run') runLogic(dt);
     else {
       deathT += dt;
-      if (deathT > 2.1 && state === 'dying') { state = 'over'; UI.hud(false); endRun(); }
+      brawlStep(dt);
+      if (state === 'dying' && deathT > (brawlPending || brawl.active ? brawlEnd : 2.1)) { state = 'over'; UI.hud(false); endRun(); }
     }
   } else if (state === 'over') {
     player.visual(dt, T); chase.update(dt, T, player, 0); deathT += dt;
+    brawlStep(dt);
   }
   // monete
   const got = coins.update(T, dt, player, state === 'run' && player.magnet > 0);
@@ -451,7 +464,40 @@ function frame(now) {
     UI.bubbleAt((_v.x * 0.5 + 0.5) * innerWidth, (-_v.y * 0.5 + 0.5) * innerHeight, _v.z < 1 && Math.abs(_v.x) < 1.2, 'bubble3');
   }
   renderer.render(scene, camera);
-  if (state === 'run') adaptQuality(dt);
+  // la qualità si adatta al telefono anche nel menu e nella scenetta, così l'animazione iniziale resta fluida
+  if (state === 'run' || state === 'menu' || state === 'scene') adaptQuality(dt);
+}
+function brawlStep(dt) {
+  if (brawlPending && !brawl.active) {
+    // parte appena il primo maranza ti è addosso (subito se ti hanno preso)
+    const lead = chase.rigs[0].root.position;
+    const near = Math.hypot(lead.x - player.wx, lead.z - player.wz) < 1.7;
+    if ((deathKind === 'presi' && deathT > 0.25) || (deathKind !== 'presi' && deathT > 1.15 && (near || deathT > 1.35))) {
+      brawlPending = false;
+      brawl.start(player.wx, player.wz, player.yaw);
+      brawlEnd = deathT + FIGHT + CLEAR + 0.9;
+      player.hidden = true; chase.hidden = true;
+      snd.dust(); shakeAmt = Math.max(shakeAmt, 0.3); nextBonk = T + 0.12;
+    }
+  }
+  if (!brawl.active) return;
+  player.rig.head.getWorldPosition(_v);
+  const ev = brawl.update(dt, T, _v);
+  if (brawl.state === 'fight') {
+    player.hidden = true; chase.hidden = true;
+    if (T >= nextBonk) {
+      nextBonk = T + 0.2 + Math.random() * 0.16;
+      _v.set(0, 1.05, 0); brawl.group.localToWorld(_v); _v.project(camera);
+      if (_v.z < 1) UI.bonk(pick(BONKS), (_v.x * 0.5 + 0.5) * innerWidth + (Math.random() - 0.5) * 190, (-_v.y * 0.5 + 0.5) * innerHeight + (Math.random() - 0.5) * 150);
+      if (Math.random() < 0.3) snd.bonk(); else snd.punch();
+      shakeAmt = Math.max(shakeAmt, 0.12);
+    }
+  }
+  if (ev === 'cleared') {
+    player.hidden = false; player.ko = true; chase.hidden = false;
+    bubbleWho = 0; UI.bubble(quip.replace(/[«»]/g, ''), 2.6);
+  }
+  if (brawl.state === 'after') chase.surround(player, T);
 }
 function runLogic(dt) {
   if (fogEvent > 0) fogEvent = Math.max(0, fogEvent - dt);

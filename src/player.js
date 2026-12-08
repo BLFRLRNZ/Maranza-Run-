@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LANE_W, HW, SPEED_START, SPEED_MAX, ACCEL, GRAVITY, JUMP_V, SLIDE_TIME, PH, PH_SLIDE, PW, PD, FWD, yawOf, THREAT_TIME } from './config.js';
-import { makeRig, makeShadow, poseRun, poseJump, poseSlide, poseStumble, poseFall, poseIdle, poseRide, poseScared, resetPose, makePhone } from './characters.js';
+import { makeRig, makeShadow, poseRun, poseJump, poseSlide, poseStumble, poseFall, poseIdle, poseRide, poseScared, resetPose, makePhone, poseKO, smoothRig } from './characters.js';
 import { knock } from './obstacles.js';
 import { MAT } from './materials.js';
 import { SIGN, signUV } from './textures.js';
@@ -72,7 +72,7 @@ export class Player {
     this.stumbleT = 0; this.threat = 0;
     this.turbo = 0; this.shieldT = 0; this.magnet = 0; this.grace = 0;
     this.ph = 0; this.prevS = 0; this.prevX = 0; this.clean = 0;
-    this.locked = false;
+    this.locked = false; this.hidden = false; this.ko = false; this.blendT = 0;
     this.computeWorld();
   }
   computeWorld() {
@@ -222,7 +222,8 @@ export class Player {
     const r = this.rig;
     this.scooter.visible = this.turbo > 0 && this.alive;
     if (!this.alive) {
-      if (this.dead === 'presi') poseScared(r, t);
+      if (this.ko) poseKO(r, t);
+      else if (this.dead === 'presi') poseScared(r, t);
       else if (this.dead === 'scavo' || this.dead === 'conca') { resetPose(r); r.shL.rotation.set(2.8, 0, -0.5); r.shR.rotation.set(2.8, 0, 0.5); r.hipL.rotation.x = 0.5; r.knL.rotation.x = -0.8; }
       else poseFall(r, this.deadT);
     } else if (this.turbo > 0) { poseRide(r, t); r.root.position.y = 0.17; }
@@ -234,13 +235,15 @@ export class Player {
       if (this.stumbleT > 0) poseStumble(r, t);
     }
     if (this.alive && this.turbo <= 0) r.root.position.y = 0;
+    // appena finita la scenetta la posa di corsa entra morbida
+    if (this.blendT > 0) { this.blendT -= dt; smoothRig(r, 1 - Math.exp(-dt * 12)); }
     const hk = clamp(1 - Math.max(0, this.y) / 4, 0.35, 1);
     this.shadow.position.set(this.wx, 0.04, this.wz);
     this.shadow.scale.setScalar(1.05 * hk);
-    this.shadow.visible = this.y > -0.2;
+    this.shadow.visible = this.y > -0.2 && !this.hidden;
     this.bubble.visible = this.shieldT > 0 && this.alive;
     if (this.bubble.visible) { const p = 1 + Math.sin(t * 6) * 0.04; this.bubble.scale.setScalar(p); this.bubble.material.opacity = this.shieldT < 3 ? (Math.sin(t * 18) > 0 ? 0.26 : 0.08) : 0.22; }
-    r.root.visible = !(this.grace > 0 && this.alive && this.turbo <= 0 && Math.sin(t * 40) > 0.3);
+    r.root.visible = !this.hidden && !(this.grace > 0 && this.alive && this.turbo <= 0 && Math.sin(t * 40) > 0.3);
   }
   idle(t) {
     this.computeWorld();

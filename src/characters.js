@@ -300,6 +300,29 @@ export function poseStumble(r, t) {
   r.head.rotation.x = 0.4;
   r.shL.rotation.set(1.6 + Math.sin(t * 28) * 0.5, 0, -0.9); r.shR.rotation.set(1.6 - Math.sin(t * 28) * 0.5, 0, 0.9);
 }
+// Ammorbidisce i cambi di posa: ogni giunto insegue la posa appena calcolata (a = 1 - e^(-dt*velocità)).
+// La memoria sta sulla rig; resetSmooth la azzera (la posa successiva viene presa così com'è).
+export function smoothRig(r, a) {
+  let m = r._sm;
+  if (!m) { m = r._sm = new Float32Array(JOINTS.length * 3 + 12); a = 1; }
+  let i = 0;
+  const sm = (o) => {
+    const x = m[i] + (o.x - m[i]) * a, y = m[i + 1] + (o.y - m[i + 1]) * a, z = m[i + 2] + (o.z - m[i + 2]) * a;
+    m[i] = x; m[i + 1] = y; m[i + 2] = z; o.set(x, y, z); i += 3;
+  };
+  for (const k of JOINTS) sm(r[k].rotation);
+  sm(r.body.rotation); sm(r.body.position); sm(r.hips.position); sm(r.hips.rotation);
+}
+export function resetSmooth(r) { r._sm = null; }
+// steso a terra sulla schiena, braccia e gambe larghe: dopo le botte
+export function poseKO(r, t) {
+  resetPose(r);
+  r.body.rotation.set(1.5, 0, 0); r.body.position.set(0, 0.16, 0);
+  r.head.rotation.set(-0.25, Math.sin(t * 2.2) * 0.35, 0.2);
+  r.shL.rotation.set(1.2, 0, -1.25); r.shR.rotation.set(1.3, 0, 1.2);
+  r.elL.rotation.x = 0.5; r.elR.rotation.x = 0.35;
+  r.hipL.rotation.set(0.15, 0, -0.35); r.hipR.rotation.set(0.45, 0, 0.3); r.knR.rotation.x = -0.9;
+}
 export function poseFall(r, t) {
   resetPose(r);
   const k = Math.min(1, t * 2.5);

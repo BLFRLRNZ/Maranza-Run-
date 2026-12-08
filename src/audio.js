@@ -138,7 +138,21 @@ export class Sound {
   pigeons() { if (!this.ctx) return; const t = this.ctx.currentTime; for (let k = 0; k < 9; k++) this.noiseHit(t + k * 0.05 + Math.random() * 0.02, 'bandpass', 1700 + Math.random() * 900, 1.5, 0.3, 0.04, this.sfx); }
   click() { this.tone(660, 880, 0.05, 'triangle', 0.15); }
   caught() { [0, -3, -7].forEach((n, i) => this.tone(midi(60 + n), midi(60 + n), 0.3, 'sawtooth', 0.12, i * 0.16)); }
-  squish() { if (!this.ctx) return; const t = this.ctx.currentTime; this.noiseHit(t, 'lowpass', 700, 0.8, 0.75, 0.28, this.sfx); this.tone(230, 60, 0.25, 'sine', 0.55); this.tone(90, 45, 0.3, 'square', 0.12); }
+  // pestone sulla scarpa: un tonfo secco
+  stomp() { if (!this.ctx) return; const t = this.ctx.currentTime; this.noiseHit(t, 'lowpass', 380, 0.7, 0.6, 0.14, this.sfx); this.tone(140, 55, 0.16, 'sine', 0.55); }
+  // il "bip" della censura (sopra la parolaccia)
+  bleep(delay = 0) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
+    o.type = 'sine'; o.frequency.value = 1000;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.2, t + 0.012);
+    g.gain.setValueAtTime(0.2, t + 0.36); g.gain.linearRampToValueAtTime(0.0001, t + 0.38);
+    o.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + 0.42);
+  }
+  // botte della rissa
+  punch() { if (!this.ctx) return; const t = this.ctx.currentTime; this.noiseHit(t, 'lowpass', 900 + Math.random() * 600, 0.7, 0.55, 0.08, this.sfx); this.tone(170 + Math.random() * 50, 55, 0.11, 'sine', 0.5); }
+  bonk() { this.tone(900, 380, 0.13, 'square', 0.09); this.tone(1800, 760, 0.1, 'sine', 0.05); this.punch(); }
+  dust() { this.whoosh(1800, 260, 0.45, 0.32); this.punch(); }
   scratch() { this.tone(1500, 80, 0.38, 'sawtooth', 0.12); this.whoosh(3200, 180, 0.38, 0.32); }
   footstep() { if (!this.ctx) return; this.noiseHit(this.ctx.currentTime, 'lowpass', 280, 0.6, 0.14, 0.07, this.sfx); }
   // coltello che scatta: fruscio metallico e un "ehi!" ruvido
