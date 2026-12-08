@@ -526,6 +526,46 @@ export function makeDirt() {
   });
   return new THREE.Mesh(DIRT, MAT.char);
 }
+// coltello a serramanico stretto nel pugno destro: lama lungo l'avambraccio, oltre la mano
+let KNIFE = null;
+export function makeKnife() {
+  if (!KNIFE) KNIFE = part((g) => {
+    g.color('#1f1f1f'); g.add(capsule(0.02, 0.12), M(0, -0.33, -0.006));
+    g.color('#8d8d8d'); g.add(PRIM.box, M(0, -0.398, -0.006, 0, 0, 0, 0.078, 0.016, 0.036));
+    g.color('#f2f6fa'); g.add(PRIM.cone, M(0, -0.555, -0.006, Math.PI, 0, 0, 0.036, 0.3, 0.01));
+  });
+  return new THREE.Mesh(KNIFE, MAT.char);
+}
+// Pose del maranza col coltello
+export function poseKnifeReady(r, t) {
+  resetPose(r);
+  const b = Math.sin(t * 9) * 0.03;
+  r.hips.position.y = 0.86 + b;
+  r.hipL.rotation.set(0.35, 0, -0.08); r.knL.rotation.set(-0.5, 0, 0);
+  r.hipR.rotation.set(-0.15, 0, 0.08); r.knR.rotation.set(-0.35, 0, 0);
+  r.torso.rotation.set(-0.22, 0.25, 0); r.head.rotation.set(0.12, -0.25, 0);
+  r.shR.rotation.set(2.5, 0, 0.35); r.elR.rotation.set(0.9 + b * 3, 0, 0);
+  r.shL.rotation.set(0.55, 0, -0.45); r.elL.rotation.set(1.3, 0, 0);
+}
+export function poseLeap(r) {
+  resetPose(r);
+  r.hipL.rotation.set(1.1, 0, 0); r.knL.rotation.set(-1.5, 0, 0);
+  r.hipR.rotation.set(-0.45, 0, 0); r.knR.rotation.set(-0.9, 0, 0);
+  r.torso.rotation.set(-0.25, 0, 0); r.head.rotation.set(0.15, 0, 0);
+  r.shR.rotation.set(2.7, 0, 0.25); r.elR.rotation.set(0.7, 0, 0);
+  r.shL.rotation.set(1.0, 0, -0.8); r.elL.rotation.set(0.6, 0, 0);
+}
+// affondi ripetuti verso chi arriva: spinta veloce, ritorno più lento
+export function poseStab(r, t) {
+  resetPose(r);
+  const ph = (t * 3.2) % 1, k = ph < 0.35 ? ph / 0.35 : 1 - (ph - 0.35) / 0.65, e = k * k * (3 - 2 * k);
+  r.hips.position.y = 0.84;
+  r.hipL.rotation.set(0.75, 0, -0.05); r.knL.rotation.set(-0.7, 0, 0);
+  r.hipR.rotation.set(-0.55, 0, 0.05); r.knR.rotation.set(-0.25, 0, 0);
+  r.torso.rotation.set(-0.3 - 0.15 * e, -0.3 + 0.35 * e, 0); r.head.rotation.set(0.22, 0.2 - 0.3 * e, 0);
+  r.shR.rotation.set(2.6 - 1.4 * e, 0, 0.2 - 0.1 * e); r.elR.rotation.set(0.8 - 0.6 * e, 0, 0);
+  r.shL.rotation.set(-0.4, 0, -0.5); r.elL.rotation.set(1.2, 0, 0);
+}
 export function makePhone() {
   if (!PHONE) PHONE = part((g) => { g.color('#141414'); g.add(PRIM.rbox, M(0, -0.31, -0.045, 0, 0, 0, 0.075, 0.15, 0.012)); g.color('#7fd3ff'); g.add(PRIM.rbox, M(0, -0.31, -0.0525, 0, 0, 0, 0.062, 0.13, 0.004)); });
   return new THREE.Mesh(PHONE, MAT.char);

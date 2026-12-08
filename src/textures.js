@@ -410,6 +410,7 @@ export const SIGN = {
   ALIMENTARI: 8, OSTERIA: 9, TRATTORIA: 10, CAFFE: 11, PASTICCERIA: 12, EDICOLA: 13, VINI: 14, PARRUCCHIERE: 15,
   LAVORI: 16, METRO: 17, USCITA: 18, DUOMO: 19, CAIROLI: 20, CORDUSIO: 21, AWN_R: 22, AWN_G: 23,
   AWN_B: 24, AWN_Y: 25, P1: 26, P2: 27, P3: 28, P4: 29, CARD: 30, SFAMO: 31,
+  TRAM: 32, CAPOLINEA: 33, FERMATA: 34, ATTENTI: 35,
 };
 const SIGN_DEF = [
   ['BAR', '#1f5a3d', '#f6efd8'], ['PANETTERIA', '#7a4a24', '#f8e9cc'], ['FARMACIA', '#ffffff', '#1d8a3e', 'cross'], ['TABACCHI', '#1c2f6b', '#ffffff', 'T'],
@@ -420,9 +421,11 @@ const SIGN_DEF = [
   ['CAIROLI', '#d8261c', '#ffffff', 'station'], ['CORDUSIO', '#d8261c', '#ffffff', 'station'], ['', '#c62f2f', '#f5efe4', 'awning'], ['', '#2f6b45', '#f5efe4', 'awning'],
   ['', '#2b4f87', '#f5efe4', 'awning'], ['', '#c79a3c', '#f5efe4', 'awning'], ['CONCERTO', '#e8487f', '#1b1030', 'poster'], ['SALDI', '#ffd21f', '#c4161c', 'poster'],
   ['MOSTRA', '#2b4f87', '#f2ede3', 'poster'], ['APERITIVO', '#17a398', '#fff6e0', 'poster'], ['ABBONAMENTO', '#ffffff', '#d8261c', 'card'], ['SFAMO', '#e2482d', '#ffffff', 'logo'],
+  ['TRAM', '#ee7d22', '#ffffff', 'tram'], ['CAPOLINEA', '#ffd21f', '#1d1d1d', 'tram'], ['FERMATA', '#ffd21f', '#1d1d1d', 'tram'], ['ATTENTI AL TRAM', '#ffd21f', '#111111', 'stripes'],
 ];
+const SIGN_ROWS = Math.ceil(SIGN_DEF.length / 4);
 function paintSigns() {
-  const W = 1024, H = 512, c = cv(W, H), x = c.getContext('2d');
+  const W = 1024, H = 64 * SIGN_ROWS, c = cv(W, H), x = c.getContext('2d');
   SIGN_DEF.forEach((d, i) => {
     const [txt, bg, fg, kind] = d;
     const ox = (i % 4) * 256, oy = Math.floor(i / 4) * 64;
@@ -458,6 +461,14 @@ function paintSigns() {
       x.fillStyle = '#ffd21f'; x.beginPath(); x.moveTo(ox + 30, oy + 8); x.lineTo(ox + 16, oy + 36); x.lineTo(ox + 30, oy + 36); x.lineTo(ox + 22, oy + 58); x.lineTo(ox + 44, oy + 26); x.lineTo(ox + 31, oy + 26); x.closePath(); x.fill();
       left = ox + 54; maxW = 190;
     }
+    if (kind === 'tram') {
+      // pittogramma del tram
+      x.fillStyle = fg; x.beginPath(); x.moveTo(ox + 18, oy + 18); x.arcTo(ox + 54, oy + 18, ox + 54, oy + 48, 6); x.arcTo(ox + 54, oy + 48, ox + 12, oy + 48, 6); x.arcTo(ox + 12, oy + 48, ox + 12, oy + 18, 6); x.arcTo(ox + 12, oy + 18, ox + 54, oy + 18, 6); x.closePath(); x.fill();
+      x.fillStyle = bg; for (let k = 0; k < 3; k++) x.fillRect(ox + 17 + k * 12, oy + 23, 8, 9);
+      x.fillStyle = fg; x.fillRect(ox + 31, oy + 9, 3, 9); x.fillRect(ox + 24, oy + 8, 17, 3);
+      x.beginPath(); x.arc(ox + 22, oy + 51, 4, 0, Math.PI * 2); x.arc(ox + 44, oy + 51, 4, 0, Math.PI * 2); x.fill();
+      left = ox + 64; maxW = 180;
+    }
     if (kind === 'arrow') { x.fillStyle = '#ffffff'; x.beginPath(); x.moveTo(ox + 214, oy + 18); x.lineTo(ox + 242, oy + 32); x.lineTo(ox + 214, oy + 46); x.fill(); x.fillRect(ox + 190, oy + 27, 26, 10); maxW = 168; }
     if (kind === 'station') { x.fillStyle = '#ffffff'; x.fillRect(ox, oy + 8, 256, 2); x.fillRect(ox, oy + 54, 256, 2); }
     x.fillStyle = fg; x.textBaseline = 'middle';
@@ -471,8 +482,8 @@ function paintSigns() {
 }
 export function signUV(i) {
   const col = i % 4, row = Math.floor(i / 4);
-  const e = 1.5 / 1024, f = 1.5 / 512;
-  return [col / 4 + e, 1 - (row + 1) / 8 + f, (col + 1) / 4 - e, 1 - row / 8 - f];
+  const e = 1.5 / 1024, f = 1.5 / (64 * SIGN_ROWS);
+  return [col / 4 + e, 1 - (row + 1) / SIGN_ROWS + f, (col + 1) / 4 - e, 1 - row / SIGN_ROWS - f];
 }
 
 // ---------- Tram ----------

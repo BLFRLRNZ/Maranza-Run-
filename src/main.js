@@ -4,6 +4,7 @@ import { initTextures, setAniso, TEX } from './textures.js';
 import { initMaterials, MAT, CURVE } from './materials.js';
 import { initPools, HEROES, flyPigeon } from './characters.js';
 import { Track } from './track.js';
+import { PATTERNS } from './obstacles.js';
 import { Coins, POWER } from './pickups.js';
 import { Player } from './player.js';
 import { Chase } from './chase.js';
@@ -114,7 +115,10 @@ const DEATH = {
   presi: 'Ti hanno preso!', muro: 'Hai sbattuto contro un palazzo!', scavo: 'Sei finito nello scavo!', conca: 'Sei finito nel Naviglio!',
   tram: 'Hai preso in pieno il tram!', cantiere: 'Ti sei schiantato nel cantiere!', ponteggio: 'Hai preso il ponteggio in testa!',
   saracinesca: 'Hai preso la saracinesca in testa!', lavori: 'Hai sbattuto contro i lavori!',
+  agguato: 'Il maranza col coltello ti ha beccato!',
 };
+const AMBUSH_LINES = ['Fermo lì!', 'Dove vai, fra?', 'Vieni qua!', 'Ti faccio vedere io!', 'Oh! Tu!'];
+let ambush = null;
 const QUIPS = ['«Fra, le mie TN!»', '«Bro, adesso le pulisci tu.»', '«Ti abbiamo preso, fra!»', '«Le TN non si toccano.»', '«Fra, erano nuove!»'];
 const CHASE_LINES = ['Fra, fermati!', 'Le mie TN!!', 'Vieni qua!', 'Bro, ti prendo!', 'Fermo lì, fra!', 'Erano nuove!!'];
 
@@ -234,7 +238,7 @@ const handlers = {
     worldFresh = false;
     UI.show(null); UI.hud(false); UI.resetHUD(); UI.bars(true); UI.skip(true);
     state = 'scene'; camBlend = 1; blendSrc = null;
-    runCoins = 0; viral = 0; doneThisRun = []; bubbleNext = 2.5; tutT = 0;
+    runCoins = 0; viral = 0; doneThisRun = []; bubbleNext = 2.5; tutT = 0; ambush = null;
     missions.startRun();
     player.locked = true;
     snd.startMusic(); snd.setProx(0);
@@ -278,7 +282,7 @@ const handlers = {
   },
 };
 UI.init(handlers);
-if (DEBUG) window.__mr = { get state() { return state; }, player, track, chase, handlers, coins, get runCoins() { return runCoins; }, renderer, Save, intro, MAT, CURVE, scene, camera };
+if (DEBUG) window.__mr = { get state() { return state; }, player, track, chase, handlers, coins, get runCoins() { return runCoins; }, renderer, Save, intro, MAT, CURVE, scene, camera, PATTERNS };
 
 // fine della scenetta: parte la corsa
 function handoff() {
@@ -416,6 +420,12 @@ function frame(now) {
     track.update(dt, T, player, trackEvents);
     for (const e of trackEvents) {
       if (e.type === 'tram' && state === 'run') { snd.tram(); UI.toast('TRAM IN ARRIVO!', '#ee7d22', 1.4); }
+      if (e.type === 'agguato' && state === 'run') {
+        snd.knife(); ambush = e.ob;
+        UI.bubble(pick(AMBUSH_LINES), 1.5, 'bubble3');
+        tut('agguato', 'Un maranza col coltello! Cambia corsia!', 2.6);
+      }
+      if (e.type === 'agguatoOk' && state === 'run') stat('agguati');
       if (e.type === 'pigeons') { snd.pigeons(); stat('pigeons'); }
     }
     if (state === 'run') runLogic(dt);
@@ -436,6 +446,10 @@ function frame(now) {
   UI.bubbleAt((_v.x * 0.5 + 0.5) * innerWidth, (-_v.y * 0.5 + 0.5) * innerHeight, _v.z < 1 && Math.abs(_v.x) < 1.2);
   player.rig.head.getWorldPosition(_v); _v.y += 0.38; _v.project(camera);
   UI.bubbleAt((_v.x * 0.5 + 0.5) * innerWidth, (-_v.y * 0.5 + 0.5) * innerHeight, _v.z < 1 && Math.abs(_v.x) < 1.2, 'bubble2');
+  if (ambush) {
+    ambush.rigs[0].head.getWorldPosition(_v); _v.y += 0.42; _v.project(camera);
+    UI.bubbleAt((_v.x * 0.5 + 0.5) * innerWidth, (-_v.y * 0.5 + 0.5) * innerHeight, _v.z < 1 && Math.abs(_v.x) < 1.2, 'bubble3');
+  }
   renderer.render(scene, camera);
   if (state === 'run') adaptQuality(dt);
 }

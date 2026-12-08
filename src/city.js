@@ -81,19 +81,27 @@ export function building(B, F, w, styleName, floors, opt = {}) {
   }
   const pr = B.get(MAT.prop);
   const glass = st.kind === 'glass' || st.kind === 'panels';
+  // zona libera (per esempio davanti al portale del tram): niente balconi, insegne o pensiline
+  const cl = opt.clear;
+  const free = (a0, a1, y = 0) => !cl || y > cl[2] || a1 < cl[0] || a0 > cl[1];
   if (!glass) {
     pr.color(st.cornice);
     fBox(pr, F, 0, w, -0.5, 0.02, h - 0.38, h + 0.16, 'front bottom left right');
     if (st.band || floors > 3) fBox(pr, F, 0, w, -0.14, 0.02, gH - 0.1, gH + 0.14, 'front bottom top');
   } else {
     pr.color('#34404c'); fBox(pr, F, 0, w, -0.06, 0.02, h - 0.02, h + 0.8, 'front left right');
-    if (opt.canopy !== false && w > 6) { pr.color('#e3e6e8'); fBox(pr, F, 0.5, w - 0.5, -1.9, 0, 4.6, 4.82, 'front bottom top left right'); }
+    if (opt.canopy !== false && w > 6) {
+      pr.color('#e3e6e8');
+      const parts = cl ? [[0.5, cl[0] - 0.3], [cl[1] + 0.3, w - 0.5]] : [[0.5, w - 0.5]];
+      for (const [c0, c1] of parts) if (c1 - c0 > 1.5) fBox(pr, F, c0, c1, -1.9, 0, 4.6, 4.82, 'front bottom top left right');
+    }
   }
   if (st.kind === 'balcony') {
     const rail = B.get(MAT.rail);
     for (let f = 0; f < floors; f++) for (let i = 0; i < bays; i++) {
       if (Math.random() < 0.3) continue;
       const ac = (i + 0.5) * (w / bays), y = gH + f * fH + 0.42;
+      if (!free(ac - 0.95, ac + 0.95, y)) continue;
       pr.color(st.frame); fBox(pr, F, ac - 0.95, ac + 0.95, -0.65, 0, y - 0.14, y, 'front bottom top left right');
       fQuad(rail, F, ac - 0.95, ac + 0.95, -0.63, y, y + 0.95, [0, 0, 3, 1]);
       fBox(rail, F, ac - 0.95, ac + 0.95, -0.63, 0, y, y + 0.95, 'left right', [0, 0, 1, 1]);
@@ -115,6 +123,7 @@ export function building(B, F, w, styleName, floors, opt = {}) {
     for (let i = 0; i < bays; i++) {
       if (Math.random() < 0.45) continue;
       const ac = (i + 0.5) * (w / bays);
+      if (!free(ac - 1.6, ac + 1.6)) continue;
       const id = pick(opt.signSet ?? SHOP_SIGNS);
       fQuad(sb, F, ac - 1.25, ac + 1.25, -0.05, sy0, sy1, signUV(id));
       if (id === SIGN.FARMACIA) {
@@ -188,6 +197,84 @@ export function tramRails(B, sA, sB, holes) {
     pr.color('#9aa0a6'); pr.box(x - 0.045, 0.0, -c, x + 0.045, 0.02, -a, 'py');
     pr.color('#2e2c2a'); pr.box(x + 0.045, 0.0, -c, x + 0.09, 0.008, -a, 'py');
   }
+}
+// ---- Galleria del tram ----
+// Portale in pietra con l'imbocco buio, appoggiato alla facciata F e centrato in aC (lungo la facciata).
+// Le rotaie ci entrano e i tram ne escono.
+export const PORTAL = { w: 3.2, h: 6.3, ow: 2.05, oh: 3.6, depth: 1.4, clearTop: 8.2 };
+let PORTAL_GEO = null, PORTAL_DARK = null;
+function portalGeos() {
+  if (PORTAL_GEO) return;
+  const { w, h, ow, oh, depth } = PORTAL;
+  const sh = new THREE.Shape();
+  sh.moveTo(-w, 0); sh.lineTo(-ow, 0); sh.lineTo(-ow, oh);
+  sh.absarc(0, oh, ow, Math.PI, 0, true);
+  sh.lineTo(ow, 0); sh.lineTo(w, 0); sh.lineTo(w, h); sh.lineTo(-w, h); sh.lineTo(-w, 0);
+  PORTAL_GEO = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: 0.14, bevelSize: 0.14, bevelSegments: 3, curveSegments: 22 });
+  const zMax = depth + 0.14, r2 = (ow + 0.25) ** 2;
+  const inOpening = (x, y) => Math.abs(x) < ow + 0.25 && (y < oh || x * x + (y - oh) ** 2 < r2);
+  // davanti chiaro, dentro l'imbocco sempre più buio verso il fondo
+  PORTAL_GEO.userData.shade = (x, y, z) => {
+    if (z > zMax - 0.02) return 1 + 0.05 * (y / h);
+    const k = Math.max(0, Math.min(1, (z + 0.14) / (zMax + 0.14)));
+    return inOpening(x, y) ? 0.2 + 0.8 * Math.pow(k, 1.7) : 0.62 + 0.38 * k;
+  };
+  const hole = new THREE.Shape();
+  hole.moveTo(-ow, -0.2); hole.lineTo(ow, -0.2); hole.lineTo(ow, oh);
+  hole.absarc(0, oh, ow, 0, Math.PI, false);
+  hole.lineTo(-ow, -0.2);
+  PORTAL_DARK = new THREE.ShapeGeometry(hole, 22);
+}
+const _pv = new THREE.Vector3();
+export function tramPortal(B, F, aC) {
+  portalGeos();
+  const { w, h, ow, oh, depth } = PORTAL;
+  const Mx = fMat(F, aC, 0, 0);
+  const L = (m) => Mx.clone().multiply(m);
+  const tp = (x, y, z) => _pv.set(x, y, z).applyMatrix4(Mx).toArray();
+  const nz = [-F.ix, 0, -F.iz];
+  const pr = B.get(MAT.prop), gl = B.get(MAT.glow);
+  pr.color('#cbbfa9'); pr.add(PORTAL_GEO, Mx);
+  gl.color('#06070a'); gl.add(PORTAL_DARK, L(M(0, 0, 0.22)));
+  // chiave dell'arco, fasce e zoccolo
+  pr.color('#a99c86'); pr.add(PRIM.box, L(M(0, oh + ow + 0.08, depth + 0.2, 0, 0, 0, 0.62, 0.8, 0.34)));
+  pr.color('#b4a790'); pr.add(PRIM.box, L(M(0, h - 0.05, depth * 0.5 + 0.05, 0, 0, 0, 2 * w + 0.5, 0.3, depth + 0.6)));
+  for (const sx of [-1, 1]) { pr.color('#9e927d'); pr.add(PRIM.box, L(M(sx * (w + ow) / 2, 0.35, depth + 0.12, 0, 0, 0, w - ow - 0.1, 0.7, 0.3))); }
+  // insegna TRAM sopra l'arco
+  pr.color('#2a2a2a'); pr.add(PRIM.box, L(M(0, h + 0.62, 0.55, 0, 0, 0, 3.1, 0.95, 0.34)));
+  const u = signUV(SIGN.TRAM);
+  B.get(MAT.signsLit).quad(tp(-1.38, h + 0.25, 0.73), tp(1.38, h + 0.25, 0.73), tp(1.38, h + 0.94, 0.73), tp(-1.38, h + 0.94, 0.73), nz, u);
+  // semaforo del tram (barra bianca verticale = via libera) e lanterna
+  pr.color('#1d1d1d'); pr.add(PRIM.box, L(M(ow + 0.6, 3.05, depth + 0.34, 0, 0, 0, 0.42, 0.8, 0.22)));
+  gl.color('#fff3c4'); gl.add(PRIM.box, L(M(ow + 0.6, 3.05, depth + 0.46, 0, 0, 0, 0.08, 0.46, 0.03)));
+  gl.color('#ff9a1f'); gl.add(PRIM.sphLo, L(M(ow + 0.6, 3.6, depth + 0.42, 0, 0, 0, 0.08)));
+  pr.color('#2a2a2a'); pr.add(PRIM.box, L(M(-ow - 0.6, 4.35, depth + 0.3, 0, 0, 0, 0.1, 0.1, 0.5)));
+  gl.color('#ffe2a0'); gl.add(PRIM.sph, L(M(-ow - 0.6, 4.1, depth + 0.5, 0, 0, 0, 0.17)));
+  const a = signUV(SIGN.ATTENTI);
+  B.get(MAT.signs).quad(tp(-w + 0.1, 1.6, depth + 0.15), tp(-ow - 0.1, 1.6, depth + 0.15), tp(-ow - 0.1, 1.86, depth + 0.15), tp(-w + 0.1, 1.86, depth + 0.15), nz, a);
+}
+// Respingente di fine binario (capolinea). viewFrom: +1 se lo si guarda da s più grandi, -1 da s più piccoli
+export function bufferStop(B, s, viewFrom) {
+  const pr = B.get(MAT.prop), gl = B.get(MAT.glow), z = -s, f = -viewFrom;
+  pr.color('#3a3a3a');
+  for (const x of [-0.72, 0.72]) { pr.add(PRIM.box, M(x, 0.42, z, 0, 0, 0, 0.18, 0.84, 0.34)); pr.add(PRIM.box, M(x, 0.3, z - f * 0.45, -f * 0.7, 0, 0, 0.12, 0.7, 0.12)); }
+  const W = 2.1, n = 6;
+  for (let i = 0; i < n; i++) {
+    pr.color(i % 2 ? '#f4f1ea' : '#d8261c');
+    const x0 = -W / 2 + (i * W) / n;
+    pr.box(x0, 0.6, z + f * 0.17 - 0.11, x0 + W / n, 0.94, z + f * 0.17 + 0.11, 'px nx py ny pz nz');
+  }
+  gl.color('#ff2a2a'); gl.add(PRIM.sph, M(0, 1.1, z + f * 0.05, 0, 0, 0, 0.13));
+  pr.color('#2a2a2a'); pr.add(PRIM.cylLo, M(0, 1.0, z, 0, 0, 0, 0.04, 0.16, 0.04));
+}
+// Palina della fermata con il cartello (si vede da entrambi i lati)
+export function stopSign(B, x, s, id = SIGN.FERMATA) {
+  const pr = B.get(MAT.prop), sg = B.get(MAT.signs), z = -s;
+  pr.color('#3a3a3a'); pr.add(PRIM.cylLo, M(x, 1.4, z, 0, 0, 0, 0.05, 2.8, 0.05));
+  pr.color('#1d1d1d'); pr.add(PRIM.box, M(x, 2.55, z, 0, 0, 0, 1.26, 0.38, 0.06));
+  const u = signUV(id), hw = 0.6, y0 = 2.39, y1 = 2.71;
+  sg.quad([x - hw, y0, z + 0.035], [x + hw, y0, z + 0.035], [x + hw, y1, z + 0.035], [x - hw, y1, z + 0.035], [0, 0, 1], u);
+  sg.quad([x + hw, y0, z - 0.035], [x - hw, y0, z - 0.035], [x - hw, y1, z - 0.035], [x + hw, y1, z - 0.035], [0, 0, -1], u);
 }
 export function tree(b, x, s, h = 5.5, k = 1) {
   b.color('#5a4330'); b.add(PRIM.cylLo, M(x, h * 0.32, -s, 0, 0, 0, 0.13 * k, h * 0.64, 0.13 * k));
@@ -294,7 +381,7 @@ export function metroPortal(B, s) {
 }
 
 // ---- Fine del tratto: incrocio chiuso dai palazzi ----
-export function junctionEnd(B, seg, zone, landmark) {
+export function junctionEnd(B, seg, zone, landmark, tram = {}) {
   const L = seg.len;
   if (zone.side === 'tunnel') {
     const w = B.get(MAT.metroWall), H = METRO_H;
@@ -313,18 +400,22 @@ export function junctionEnd(B, seg, zone, landmark) {
     }
     return;
   }
+  const pc = PORTAL.w + 0.45;
   if (landmark) landmark(B, aheadFrame(L, 0));
   else {
     let xa = -FOOT;
     while (FOOT - xa > 0.5) {
       let w = rand(9, 16); if (FOOT - xa - w < 6) w = FOOT - xa;
-      building(B, aheadFrame(L, xa), w, pick(zone.facades), randInt(zone.floors[0], zone.floors[1]) + 1, { signs: true, signSet: zone.side === 'canal' ? NAVIGLI_SIGNS : SHOP_SIGNS });
+      const clear = tram.end ? [-pc - xa, pc - xa, PORTAL.clearTop] : null;
+      building(B, aheadFrame(L, xa), w, pick(zone.facades), randInt(zone.floors[0], zone.floors[1]) + 1, { signs: true, signSet: zone.side === 'canal' ? NAVIGLI_SIGNS : SHOP_SIGNS, clear });
       xa += w;
     }
+    if (tram.end) tramPortal(B, aheadFrame(L, 0), 0);
   }
   const closed = seg.type === 'L' ? 1 : seg.type === 'R' ? -1 : 0;
   if (closed) {
     const { F, w } = sideFrame(closed, L - HW, L + HW);
-    building(B, F, w, pick(zone.facades), randInt(zone.floors[0], zone.floors[1]), { signs: true });
+    building(B, F, w, pick(zone.facades), randInt(zone.floors[0], zone.floors[1]), { signs: true, clear: tram.side ? [w / 2 - pc, w / 2 + pc, PORTAL.clearTop] : null });
+    if (tram.side) tramPortal(B, F, w / 2);
   }
 }

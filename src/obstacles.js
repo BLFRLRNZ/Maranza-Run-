@@ -4,8 +4,8 @@ import { MAT } from './materials.js';
 import { SIGN, signUV } from './textures.js';
 import { LANE_W, HW, CURB } from './config.js';
 import { rand, pick, chance, weighted } from './util.js';
-import { makeRig, POOL, poseDance, poseFilm, poseIdle, poseFall, makePigeon, updatePigeon, flyPigeon, makeShadow } from './characters.js';
-import { Buckets, METRO_H } from './city.js';
+import { makeRig, POOL, poseDance, poseFilm, poseIdle, poseFall, poseAngry, poseKnifeReady, poseLeap, poseStab, makeKnife, makePigeon, updatePigeon, flyPigeon, makeShadow } from './characters.js';
+import { Buckets, METRO_H, stopSign } from './city.js';
 
 // Ostacoli: geometrie modello create una volta e riusate
 export const LX = (l) => l * LANE_W;
@@ -238,11 +238,67 @@ export function mkConca(s) {
   ob.hole = { s0: s, s1: s + 4.0, full: true };
   return ob;
 }
+const fermataParts = () => tpl('fermata', (B) => stopSign(B, 0, 0));
+// Edicola verde sul marciapiede (lato strada verso -x, centrata nell'origine, lunga 2.6 m lungo la via)
+const EDI = { w: 1.3, len: 2.6, h: 2.3 };
+const edicolaParts = () => tpl('edicola', (B) => {
+  const p = B.get(MAT.prop), { w, len, h } = EDI;
+  p.color('#2f5a3a'); p.add(PRIM.box, M(0, h / 2, 0, 0, 0, 0, w, h, len));
+  p.color('#24452d'); p.add(PRIM.box, M(0, h + 0.1, 0, 0, 0, 0, w + 0.32, 0.2, len + 0.36));
+  p.color('#e9e3d1'); p.add(PRIM.box, M(-w / 2 - 0.02, 0.85, 0, 0, 0, 0, 0.12, 0.08, len - 0.2));
+  // riviste e giornali esposti sul lato verso la strada
+  const cols = ['#e8487f', '#ffd21f', '#19c3b0', '#ee7d22', '#f4f1ea', '#2b4f87', '#c62f2f', '#8cc63f'];
+  const x = -w / 2 - 0.012;
+  for (let row = 0; row < 3; row++) for (let c = 0; c < 4; c++) {
+    const y0 = 0.95 + row * 0.38, z0 = -1.1 + c * 0.56;
+    p.color(cols[(row * 5 + c * 3) % cols.length]);
+    p.quad([x, y0, z0], [x, y0, z0 + 0.46], [x, y0 + 0.32, z0 + 0.46], [x, y0 + 0.32, z0], [-1, 0, 0]);
+  }
+  const sg = B.get(MAT.signs), u = signUV(SIGN.EDICOLA), y0 = 1.83, y1 = 2.15, z = len / 2 + 0.012;
+  sg.quad([-0.6, y0, z], [0.6, y0, z], [0.6, y1, z], [-0.6, y1, z], [0, 0, 1], u);
+  sg.quad([0.6, y0, -z], [-0.6, y0, -z], [-0.6, y1, -z], [0.6, y1, -z], [0, 0, -1], u);
+});
+// Agguato: un maranza aspetta dietro l'edicola, sbuca col coltello e salta nella corsia di chi arriva.
+// Fasi (secondi dal via): 0-0.32 esce di lato, 0.32-0.74 salto nella corsia, poi affondi. La corsia lontana resta sempre libera.
+export const AGG = { trig: 1.5, out: 0.32, land: 0.74 };
+export function mkAgguato(s, side) {
+  const ob = base('agguato', s, { side, tau: -1, target: null, done: false, sLand: s + 1.6 });
+  ob.mesh = new THREE.Group();
+  const k = inst(edicolaParts());
+  k.position.set(side * (CURB + 0.78), 0, -(s + EDI.len / 2));
+  if (side < 0) k.rotation.y = Math.PI;
+  ob.mesh.add(k);
+  const r = makeRig(pick(POOL.maranza));
+  r.elR.add(makeKnife());
+  r.root.add(makeShadow(0.9));
+  ob.rigs = [r];
+  ob.hideX = side * (CURB + 0.85); ob.hideS = s + EDI.len + 0.55;
+  r.root.position.set(ob.hideX, 0, -ob.hideS); r.root.rotation.y = Math.PI;
+  ob.mesh.add(r.root);
+  ob.boxes.push({ x0: 0, x1: 0, s0: -999, s1: -999, y0: 0, y1: 1.9, soft: false });
+  ob.clear = { side, s0: s - 1.5, s1: s + EDI.len + 2 };
+  return ob;
+}
 export function mkTram(s, moving) {
   const ob = base('tram', s, { hard: true, moving, active: false, sc: s + 6.5 });
   ob.mesh = inst(tramParts()); ob.mesh.position.set(0, 0, -ob.sc);
   ob.boxes.push({ x0: -1.25, x1: 1.25, s0: s, s1: s + 13, y0: 0, y1: 3.4, soft: false });
+  if (!moving) {
+    // tram fermo alla fermata: palina sul marciapiede accanto al muso
+    const g = new THREE.Group(); g.add(ob.mesh);
+    const f = inst(fermataParts()); f.position.set((chance(0.5) ? 1 : -1) * (CURB + 0.4), 0, -(s + 1.2)); g.add(f);
+    ob.tramMesh = ob.mesh; ob.mesh = g;
+  }
   return ob;
+}
+// Il tram parte nascosto nella galleria in fondo alla via (muso in sT0) e incrocia il giocatore in sMeet
+export function tramFromTunnel(ob, sT0) {
+  ob.sMeet = ob.s;
+  const travel = sT0 - ob.sMeet;
+  ob.lead = Math.min(7.5, Math.max(3.5, travel / 10.5));
+  ob.s = sT0; ob.sc = sT0 + 6.5;
+  ob.mesh.position.z = -ob.sc;
+  const b = ob.boxes[0]; b.s0 = sT0; b.s1 = sT0 + 13;
 }
 export function mkTiktoker(s, lane, dir) {
   const ob = base('tiktok', s, { soft: true, lane, photo: true });
@@ -351,13 +407,54 @@ export function updateObstacle(ob, dt, t, ctx) {
     const b = ob.boxes[0]; b.x0 = ob.xG - 2.05; b.x1 = ob.xG + 2.05;
     for (const r of ob.rigs) { if (ob.knocked) poseFall(r, 0.5); else poseDance(r, t + ob.phase, r.style); }
   } else if (ob.kind === 'tram' && ob.moving) {
-    if (!ob.active && ctx.sameSeg && ob.s - ctx.ps < 105 && ob.s > ctx.ps) { ob.active = true; ctx.events.push({ type: 'tram', ob }); }
+    if (!ob.active && ctx.ahead != null) {
+      // parte quando, alla velocità attuale, arriverà nel punto d'incontro insieme al giocatore
+      const dist = ctx.ahead + ob.sMeet, v = Math.max(1, ctx.v);
+      if (dist <= v * ob.lead) { ob.active = true; ob.vt = Math.min(16, Math.max(4, (ob.s - ob.sMeet) / Math.max(0.6, dist / v))); }
+    }
+    if (ob.active && !ob.announced && ctx.sameSeg && ob.s > ctx.ps && ob.s - ctx.ps < 110) { ob.announced = true; ctx.events.push({ type: 'tram', ob }); }
     if (ob.active) {
-      const v = 7.5 * dt;
+      const v = ob.vt * dt;
       ob.sc -= v; ob.s -= v;
       ob.mesh.position.z = -ob.sc;
       const b = ob.boxes[0]; b.s0 -= v; b.s1 -= v;
       if (ob.sc < -40) { ob.active = false; ob.moving = false; ob.mesh.visible = false; b.s0 = b.s1 = -999; }
+    }
+  } else if (ob.kind === 'agguato') {
+    const r = ob.rigs[0], R = r.root;
+    if (ob.knocked) { poseFall(r, 0.5); return; }
+    if (ob.tau < 0) {
+      poseIdle(r, t + ob.s);
+      // scatta solo nella via in cui si trova il giocatore, quando gli mancano ~1.5 s per arrivargli addosso
+      if (ctx.sameSeg && ob.sLand - ctx.ps <= Math.max(1, ctx.v) * AGG.trig && ob.sLand - ctx.ps > 2) {
+        ob.tau = 0; ctx.events.push({ type: 'agguato', ob });
+      }
+      return;
+    }
+    ob.tau += dt;
+    const tau = ob.tau, peekX = ob.side * (CURB - 0.15);
+    if (tau < AGG.out) {
+      const k = tau / AGG.out, e = k * k * (3 - 2 * k);
+      R.position.set(ob.hideX + (peekX - ob.hideX) * e, 0, -ob.hideS);
+      R.rotation.y = Math.PI - ob.side * 0.5 * e;
+      poseKnifeReady(r, t);
+    } else if (tau < AGG.land) {
+      if (ob.target === null) {
+        // punta la corsia del giocatore in quel momento, ma non oltre il centro
+        const pl = Math.max(-1, Math.min(1, Math.round(ctx.px / LANE_W)));
+        ob.target = pl === -ob.side ? 0 : pl;
+      }
+      const k = (tau - AGG.out) / (AGG.land - AGG.out), e = k * k * (3 - 2 * k);
+      R.position.set(peekX + (LX(ob.target) - peekX) * e, Math.sin(Math.PI * k) * 0.55, -(ob.hideS + (ob.sLand - ob.hideS) * e));
+      R.rotation.y = Math.PI - ob.side * 0.5 * (1 - e);
+      poseLeap(r);
+    } else {
+      const x = LX(ob.target);
+      R.position.set(x, 0, -ob.sLand); R.rotation.y = Math.PI;
+      const b = ob.boxes[0];
+      if (!ob.done) { b.x0 = x - 0.55; b.x1 = x + 0.55; b.s0 = ob.sLand - 0.6; b.s1 = ob.sLand + 0.45; }
+      if (!ob.done && ctx.sameSeg && ctx.ps > ob.sLand + 1.4) { ob.done = true; b.s0 = b.s1 = -999; if (!ob.hit) ctx.events.push({ type: 'agguatoOk', ob }); }
+      if (ob.done) { R.rotation.y = 0; poseAngry(r, t); } else poseStab(r, t);
     }
   } else if (ob.kind === 'piccioni') {
     for (const p of ob.birds) updatePigeon(p, dt);
@@ -370,7 +467,7 @@ export function updateObstacle(ob, dt, t, ctx) {
   }
 }
 export function knock(ob, speed) {
-  if (ob.kind === 'tiktok' || ob.kind === 'viaggiatore' || ob.kind === 'balletto') {
+  if (ob.kind === 'tiktok' || ob.kind === 'viaggiatore' || ob.kind === 'balletto' || ob.kind === 'agguato') {
     ob.knocked = true;
     for (const r of ob.rigs) poseFall(r, 0.5);
     return;
@@ -380,11 +477,11 @@ export function knock(ob, speed) {
 }
 
 // ---------- Righe di ostacoli ----------
-const PATTERNS = {
-  centro: [['scooter', 3], ['scooter2', 2], ['transenna', 2], ['cantiere', 2], ['ponteggio', 2], ['scavo', 1.4], ['tram', 2.2], ['tiktok', 2], ['balletto', 1.2], ['dehors', 1.5], ['piccioni', 1.3], ['combo', 2]],
-  navigli: [['dehors', 3], ['bici', 2], ['tiktok', 2], ['balletto', 1.3], ['conca', 2], ['scooter', 1.4], ['transenna', 1], ['combo', 1.6], ['ponteggio', 1]],
+export const PATTERNS = {
+  centro: [['scooter', 3], ['scooter2', 2], ['transenna', 2], ['cantiere', 2], ['ponteggio', 2], ['scavo', 1.4], ['tram', 2.2], ['tiktok', 2], ['balletto', 1.2], ['dehors', 1.5], ['piccioni', 1.3], ['combo', 2], ['agguato', 1.4]],
+  navigli: [['dehors', 3], ['bici', 2], ['tiktok', 2], ['balletto', 1.3], ['conca', 2], ['scooter', 1.4], ['transenna', 1], ['combo', 1.6], ['ponteggio', 1], ['agguato', 1.2]],
   metro: [['viaggiatore', 3], ['saracinesca', 2], ['lavori', 2], ['tiktok', 1.5], ['transenna', 1.5], ['combo', 1.2], ['balletto', 0.6]],
-  moderno: [['scooter', 2], ['scooter2', 2], ['fioriera', 2], ['tiktok', 2.5], ['balletto', 1.5], ['cantiere', 1.5], ['ponteggio', 1.5], ['scavo', 1], ['combo', 2]],
+  moderno: [['scooter', 2], ['scooter2', 2], ['fioriera', 2], ['tiktok', 2.5], ['balletto', 1.5], ['cantiere', 1.5], ['ponteggio', 1.5], ['scavo', 1], ['combo', 2], ['agguato', 1.4]],
   galleria: [['tiktok', 3], ['balletto', 2], ['dehors', 2.2], ['piccioni', 1.6], ['scooter', 1.4], ['transenna', 1], ['combo', 1.5]],
 };
 const L3 = [-1, 0, 1];
@@ -407,8 +504,10 @@ function single(zone, s, lane, diff) {
 }
 
 // Crea una riga: ostacoli, buche, corsie libere, lunghezza
-export function makeRow(zone, s, diff, prevCenterUntil) {
+export function makeRow(zone, s, diff, prevCenterUntil, opt = {}) {
   let kind = weighted(PATTERNS[zone]);
+  // niente agguati a inizio partita o subito dopo una curva (servono metri per vederlo arrivare)
+  if (kind === 'agguato' && (diff < 0.03 || s < 60)) kind = 'tiktok';
   const row = { obs: [], len: 1, free: [-1, 0, 1], jump: false, slide: false, kind };
   const lane = pick(L3);
   switch (kind) {
@@ -430,12 +529,17 @@ export function makeRow(zone, s, diff, prevCenterUntil) {
     case 'scavo': { const o = mkScavo(s); row.obs.push(o); row.hole = o.hole; row.free = []; row.jump = true; row.len = 3.6; row.arcLane = pick(L3); row.arcMid = s + 1.8; break; }
     case 'conca': { const o = mkConca(s); row.obs.push(o); row.hole = o.hole; row.free = []; row.jump = true; row.len = 4; row.arcLane = pick(L3); row.arcMid = s + 2; break; }
     case 'tram': {
-      const moving = s > prevCenterUntil + 50 && chance(0.6);
+      const moving = opt.tramMove !== false && s > prevCenterUntil + 50 && chance(0.6);
       row.obs.push(mkTram(s, moving)); row.free = [-1, 1]; row.len = 13; row.tram = true;
       if (!moving && diff > 0.35 && chance(0.4)) { const sl = pick([-1, 1]); row.obs.push(mkScooter(s + 6, sl)); row.free = [-sl]; }
       break;
     }
     case 'tiktok': row.obs.push(mkTiktoker(s, lane, lane === 0 ? (chance(0.5) ? 1 : -1) : -lane)); row.free = others(lane); break;
+    case 'agguato': {
+      const side = opt.buildSide || (chance(0.5) ? 1 : -1);
+      row.obs.push(mkAgguato(s, side)); row.free = [-side]; row.len = 3.4; row.dance = true;
+      break;
+    }
     case 'balletto': row.obs.push(mkBalletto(s)); row.free = []; row.len = 1.2; row.dance = true; break;
     case 'dehors': { const l = chance(0.5) ? -1 : 1; row.obs.push(mkDehors(s, l)); row.free = others(l); row.len = 3.8; break; }
     case 'piccioni': { const lanes = chance(0.5) ? [lane] : (chance(0.5) ? [-1, 0] : [0, 1]); row.obs.push(mkPiccioni(s, lanes)); row.free = L3; row.len = 2.4; break; }

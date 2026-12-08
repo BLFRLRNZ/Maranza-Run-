@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { HW, D, FOOT, CURB, FWD, yawOf, turnDir, AHEAD, LANE_W, SPEED_START, SPEED_MAX, ACCEL } from './config.js';
 import { ZONES, ZONE_ORDER } from './zones.js';
-import { Buckets, sidewalks, strip, cutRanges, cableLamps, tramRails, fillSide, canalSide, tunnel, metroDecor, metroPortal, junctionEnd, tree, bench, sideFrame, NAVIGLI_SIGNS } from './city.js';
+import { Buckets, sidewalks, strip, cutRanges, cableLamps, tramRails, bufferStop, stopSign, fillSide, canalSide, tunnel, metroDecor, metroPortal, junctionEnd, tree, bench, sideFrame, NAVIGLI_SIGNS } from './city.js';
 import { duomo, castello, galleria, boscoVerticale, unicredit, hadid, startPiazza } from './landmarks.js';
-import { makeRow, updateObstacle, mkPiccioni, LX } from './obstacles.js';
+import { makeRow, updateObstacle, mkPiccioni, tramFromTunnel, LX } from './obstacles.js';
 import { makePowerMesh } from './pickups.js';
 import { MAT } from './materials.js';
+import { SIGN } from './textures.js';
 import { M, PRIM } from './geo.js';
 import { rand, randInt, pick, chance, clamp, weighted } from './util.js';
 
@@ -136,11 +137,14 @@ export class Track {
     if (this.pending.length) {
       this.pending = this.pending.filter((p) => { if (p.seg.disposed) return false; if (now >= p.at && p.seg !== pl.seg) { this.disposeSeg(p.seg); return false; } return true; });
     }
+    const pv = pl.speed * (pl.turbo > 0 ? 1.5 : 1);
     for (const seg of this.segs) {
       if (!seg.built || seg.disposed) continue;
       const same = seg === pl.seg;
       if (!same && seg !== pl.seg.parent && seg.parent !== pl.seg && (!seg.parent || seg.parent.parent !== pl.seg)) continue;
-      const ctx = { sameSeg: same, ps: pl.s, px: pl.x, events };
+      // distanza lungo il percorso dal giocatore all'inizio (s = 0) di questo tratto; null se è alle spalle
+      const ahead = same ? -pl.s : seg.parent === pl.seg ? pl.seg.len - pl.s : seg.parent && seg.parent.parent === pl.seg ? pl.seg.len - pl.s + seg.parent.len : null;
+      const ctx = { sameSeg: same, ps: pl.s, px: pl.x, events, ahead, v: pv };
       for (const ob of seg.obs) updateObstacle(ob, dt, t, ctx);
       if (seg.decor) updateObstacle(seg.decor, dt, t, { sameSeg: false, ps: pl.s, px: pl.x, events: [] });
       for (const p of seg.powerups) if (!p.taken) { const it = p.mesh.userData.item; it.rotation.y += dt * 2.2; p.mesh.position.y = 1.05 + Math.sin(t * 3 + p.s) * 0.12; }
@@ -161,16 +165,25 @@ export class Track {
     seg.built = true;
     const Z = ZONES[seg.zone];
     const fl = this.zoneFlags(seg);
+    this.makeChildren(seg);
     const B = new Buckets();
     const g = new THREE.Group();
     g.position.set(seg.ox, 0, seg.oz); g.rotation.y = yawOf(seg.dir);
     g.updateMatrix(); g.matrixAutoUpdate = false;
     seg.group = g;
     const L = seg.len, sA = seg.sStart;
-    const holes = [];
-    this.genRows(seg, holes);
     const tun = seg.variant === 'tunnel';
     const gal = seg.variant === 'galleria';
+    // monumento in fondo alla via (deciso prima degli ostacoli: senza galleria del tram i tram restano fermi)
+    let lm = null;
+    if (seg.zone === 'centro' && !tun && seg.parent) {
+      if (!fl.castello && seg.zoneCount >= 2 && chance(0.5)) { fl.castello = true; lm = castello; }
+      else if (this.loops > 0 && !fl.duomo && chance(0.35)) { fl.duomo = true; lm = duomo; }
+    }
+    seg.rails = seg.zone === 'centro' && !gal && !tun;
+    seg.tramEnd = seg.rails && !lm;
+    const holes = [];
+    this.genRows(seg, holes);
     const ptun = seg.parent && seg.parent.variant === 'tunnel';
     const sideS = !seg.parent ? -12 : ptun ? HW : HW + D;
     const sideE = L - HW;
@@ -205,19 +218,22 @@ export class Track {
       canalSide(B, seg.canal, sideS, sideE, Z);
       fillSide(B, -seg.canal, sideS, sideE, Z, { signSet: NAVIGLI_SIGNS });
     }
-    // incrocio
-    let lm = null;
-    if (seg.zone === 'centro' && !tun && seg.parent) {
-      if (!fl.castello && seg.zoneCount >= 2 && chance(0.5)) { fl.castello = true; lm = castello; }
-      else if (this.loops > 0 && !fl.duomo && chance(0.35)) { fl.duomo = true; lm = duomo; }
-    }
-    junctionEnd(B, seg, Z, lm);
-    // arredo
+    // incrocio (con le gallerie del tram: in fondo alla via e, se la via dopo la curva ha le rotaie, nel palazzo di fianco)
+    const kid = seg.type !== 'T' ? seg.children[seg.type] : null;
+    const kidRails = !!kid && kid.zone === 'centro' && kid.variant === 'buildings';
+    junctionEnd(B, seg, Z, lm, { end: seg.tramEnd, side: kidRails });
+    // arredo (lasciando libero il marciapiede intorno alle edicole degli agguati)
     const pr = B.get(MAT.prop);
+    const clears = seg.obs.filter((o) => o.clear).map((o) => o.clear);
+    const freeAt = (side, s) => !clears.some((c) => c.side === side && s > c.s0 - 1 && s < c.s1 + 1);
     if (seg.zone === 'centro' && !gal) {
       cableLamps(B, seg.parent ? sideS : 14, sideE, 24, true);
-      tramRails(B, seg.parent ? sA : -12, L - HW, holes);
-      for (let s = sideS + 6; s < sideE - 6; s += rand(14, 26)) for (const side of [-1, 1]) if (chance(0.4)) {
+      // le rotaie arrivano dalla galleria nel palazzo all'incrocio (o dal capolinea in piazza)
+      // e finiscono nella galleria in fondo alla via (o a un capolinea davanti al monumento)
+      tramRails(B, seg.parent ? -HW : -12, seg.tramEnd ? L + HW : L - HW - 0.6, holes);
+      if (!seg.parent) { bufferStop(B, -12, 1); stopSign(B, -(CURB + 0.4), -10.5, SIGN.CAPOLINEA); }
+      if (!seg.tramEnd) { bufferStop(B, L - HW - 0.6, -1); stopSign(B, CURB + 0.4, L - HW - 2.5, SIGN.CAPOLINEA); }
+      for (let s = sideS + 6; s < sideE - 6; s += rand(14, 26)) for (const side of [-1, 1]) if (chance(0.4) && freeAt(side, s)) {
         pr.color('#d3cfc6'); pr.add(PRIM.cyl, M(side * (CURB + 0.45), 0.4, -s, 0, 0, 0, 0.36, 0.5, 0.36)); pr.add(PRIM.hemi, M(side * (CURB + 0.45), 0.65, -s, 0, 0, 0, 0.36, 0.3, 0.36));
       }
     } else if (seg.zone === 'navigli') {
@@ -225,16 +241,19 @@ export class Track {
       const gl = B.get(MAT.glow);
       for (let s = sideS + 8; s < sideE - 4; s += 18) {
         const side = -seg.canal;
+        if (!freeAt(side, s)) continue;
         pr.color('#2b2b2b'); pr.add(PRIM.cylLo, M(side * (CURB + 0.5), 2, -s, 0, 0, 0, 0.07, 4, 0.07));
         gl.color('#ffd89a'); gl.add(PRIM.sphLo, M(side * (CURB + 0.5), 4.15, -s, 0, 0, 0, 0.22));
       }
     } else if (seg.zone === 'moderno') {
       for (let s = sideS + 7; s < sideE - 5; s += rand(13, 18)) for (const side of [-1, 1]) {
+        if (!freeAt(side, s)) continue;
         pr.color('#cfd2d4'); pr.add(PRIM.box, M(side * (CURB + 0.75), 0.35, -s, 0, 0, 0, 1.1, 0.7, 1.1));
         tree(pr, side * (CURB + 0.75), s, rand(4.5, 6), 0.75);
       }
       const gl = B.get(MAT.glow);
       for (let s = sideS + 12; s < sideE - 4; s += 22) for (const side of [-1, 1]) {
+        if (!freeAt(side, s)) continue;
         pr.color('#3a3f44'); pr.add(PRIM.cylLo, M(side * (CURB + 0.2), 3, -s, 0, 0, 0, 0.06, 6, 0.06));
         gl.color('#f4f8ff'); gl.add(PRIM.box, M(side * (CURB - 0.15), 6, -s, 0, 0, 0, 0.8, 0.08, 0.25));
       }
@@ -281,10 +300,13 @@ export class Track {
     while (s < endS) {
       const est = seg.genStart + s;
       const v = Math.min(SPEED_MAX, Math.sqrt(SPEED_START * SPEED_START + 2 * ACCEL * est));
-      let row = makeRow(zone, s, seg.diff, prevCenter);
+      // un tram in movimento esce dalla galleria in fondo: solo verso la fine della via, e dopo di lui la via resta libera
+      let row = makeRow(zone, s, seg.diff, prevCenter, { tramMove: !!seg.tramEnd && s >= endS - 62, buildSide: seg.variant === 'canal' ? -seg.canal : 0 });
       if (s + row.len > endS) break;
       rows.push({ s, row });
       for (const o of row.obs) seg.obs.push(o);
+      const mt = row.tram && row.obs[0].moving ? row.obs[0] : null;
+      if (mt) { tramFromTunnel(mt, L + HW + 0.4); break; }
       if (row.hole) holes.push(row.hole);
       if (row.center) prevCenter = s + row.len;
       const gap = Math.max(v * 0.9, 30 - seg.diff * 12) + rand(0, 9) + (row.tram ? 6 : 0);

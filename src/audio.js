@@ -141,5 +141,13 @@ export class Sound {
   squish() { if (!this.ctx) return; const t = this.ctx.currentTime; this.noiseHit(t, 'lowpass', 700, 0.8, 0.75, 0.28, this.sfx); this.tone(230, 60, 0.25, 'sine', 0.55); this.tone(90, 45, 0.3, 'square', 0.12); }
   scratch() { this.tone(1500, 80, 0.38, 'sawtooth', 0.12); this.whoosh(3200, 180, 0.38, 0.32); }
   footstep() { if (!this.ctx) return; this.noiseHit(this.ctx.currentTime, 'lowpass', 280, 0.6, 0.14, 0.07, this.sfx); }
+  // coltello che scatta: fruscio metallico e un "ehi!" ruvido
+  knife() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.noiseHit(t, 'highpass', 5200, 0.7, 0.4, 0.22, this.sfx);
+    this.tone(2500, 3600, 0.3, 'sine', 0.12); this.tone(5200, 6400, 0.26, 'sine', 0.05);
+    this.tone(330, 230, 0.2, 'sawtooth', 0.12, 0.05); this.tone(495, 345, 0.18, 'square', 0.05, 0.05);
+  }
   smash() { if (!this.ctx) return; this.noiseHit(this.ctx.currentTime, 'bandpass', 900, 0.8, 0.45, 0.15, this.sfx); }
 }

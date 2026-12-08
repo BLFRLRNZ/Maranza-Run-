@@ -74,6 +74,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .bub::after{content:"";position:absolute;left:50%;bottom:-8px;margin-left:-8px;border:8px solid transparent;border-top-color:#fff;border-bottom:0}
 #bubble2{background:#e9fbf8;border:2px solid var(--t)}
 #bubble2::after{border-top-color:var(--t)}
+#bubble3{background:#ffe9e4;border:2px solid #e2482d;color:#7a1b0c}
+#bubble3::after{border-top-color:#e2482d}
 #bars{position:absolute;inset:0;pointer-events:none}
 #bars::before,#bars::after{content:"";position:absolute;left:0;right:0;height:9vh;background:#000;transition:transform .45s ease}
 #bars::before{top:0;transform:translateY(-100%)}
@@ -101,6 +103,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 <div id="pow"></div>
 <div id="bubble" class="bub" hidden></div>
 <div id="bubble2" class="bub" hidden></div>
+<div id="bubble3" class="bub" hidden></div>
 <button id="skip" class="skipb" hidden>Salta ›</button>
 
 <style>

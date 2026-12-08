@@ -9,6 +9,7 @@ export const POOL = [
   { id: 'm7', text: 'Arriva ai Navigli', stat: 'navigli', goal: 1, run: true, reward: 120 },
   { id: 'm8', text: 'Fai volare 4 stormi di piccioni', stat: 'pigeons', goal: 4, reward: 80 },
   { id: 'm9', text: 'Usa 2 turbo in monopattino', stat: 'turbos', goal: 2, reward: 120 },
+  { id: 'm19', text: 'Schiva 3 maranza col coltello', stat: 'agguati', goal: 3, reward: 150 },
   { id: 'm10', text: 'Corri 500 m senza inciampare', stat: 'clean', goal: 500, run: true, reward: 150 },
   { id: 'm11', text: 'Salta 6 scavi o conche', stat: 'gaps', goal: 6, reward: 120 },
   { id: 'm12', text: 'Entra nella metro', stat: 'metro', goal: 1, run: true, reward: 150 },
