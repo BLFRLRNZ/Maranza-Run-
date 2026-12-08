@@ -347,7 +347,7 @@ const handlers = {
   },
 };
 UI.init(handlers);
-if (DEBUG) window.__mr = { get state() { return state; }, player, track, chase, handlers, coins, get runCoins() { return runCoins; }, renderer, Save, intro, MAT, CURVE, scene, camera, PATTERNS, game, brawl, fx, get deathT() { return deathT; } };
+if (DEBUG) window.__mr = { get state() { return state; }, player, track, chase, handlers, coins, get runCoins() { return runCoins; }, renderer, Save, intro, MAT, CURVE, scene, camera, PATTERNS, game, brawl, fx, snd, get deathT() { return deathT; } };
 
 // fine della scenetta: parte la corsa
 function handoff() {

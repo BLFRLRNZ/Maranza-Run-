@@ -52,6 +52,7 @@ Tutto è generato nel codice, senza immagini o modelli esterni: palazzi, monumen
 - Ombre vere del sole: palazzi, tram e personaggi proiettano ombre sulla strada (anche loro seguono la curvatura del mondo). Se il telefono fatica, la qualità delle ombre scende da sola e al limite tornano le ombre semplici.
 - Facciate con davanzali, cornici, comignoli, antenne, vasi sui balconi e graffiti al piano terra; cielo con nuvole che cambiano colore con la zona e aloni attorno ai lampioni (più forti al tramonto dei Navigli e in metro).
 - Effetti in corsa: polvere quando atterri, scivoli, cambi corsia o inciampi, scintille sulle monete, scia luminosa del monopattino e righe di velocità quando vai fortissimo.
+- La base trap è suonata da sintetizzatori nel codice: 808 con il sub pulito e una parte saturata che si sente anche dalle casse del telefono, cassa, clap e charleston preparati all'avvio, campanella con eco a ping-pong, pad che segue gli accordi, riverbero e "pompa" sulla cassa. Quando i maranza sono lontani la musica arriva ovattata e con più eco, quando ti sono addosso si apre del tutto.
 - Il percorso è fatto di tratti dritti uniti da incroci (a destra, a sinistra o a T) generati all'infinito, con un controllo che evita che le strade si sovrappongano.
 - I salvataggi restano sul dispositivo; nella versione pubblicata su Claude si sincronizzano anche con il profilo.
 
