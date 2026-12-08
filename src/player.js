@@ -58,7 +58,7 @@ export class Player {
       if (!Player.logoGeo) {
         const g = new GeoBuilder();
         const uv = signUV(SIGN.SFAMO);
-        g.quad([-0.2, 0.32, 0.482], [0.2, 0.32, 0.482], [0.2, 0.42, 0.482], [-0.2, 0.42, 0.482], [0, 0, 1], uv);
+        g.quad([-0.15, 0.332, 0.483], [0.15, 0.332, 0.483], [0.15, 0.407, 0.483], [-0.15, 0.407, 0.483], [0, 0, 1], uv);
         Player.logoGeo = g.build();
       }
       this.rig.torso.add(new THREE.Mesh(Player.logoGeo, MAT.signs));

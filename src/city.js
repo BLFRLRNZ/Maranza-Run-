@@ -32,6 +32,8 @@ export class Buckets {
 export const P = (F, a, d, y) => [F.ox + F.ux * a + F.ix * d, y, F.oz + F.uz * a + F.iz * d];
 const nI = (F) => [-F.ix, 0, -F.iz];
 export function fQuad(b, F, a0, a1, d, y0, y1, uv) { b.quad(P(F, a0, d, y0), P(F, a1, d, y0), P(F, a1, d, y1), P(F, a0, d, y1), nI(F), uv); }
+// come fQuad, con una sfumatura verticale del colore (ombra morbida alla base)
+export function fQuadG(b, F, a0, a1, d, y0, y1, uv, g0, g1) { b.quadG(P(F, a0, d, y0), P(F, a1, d, y0), P(F, a1, d, y1), P(F, a0, d, y1), nI(F), uv, g0, g1); }
 export function fBox(b, F, a0, a1, d0, d1, y0, y1, faces = 'front back top bottom left right', uv) {
   if (faces.includes('front')) b.quad(P(F, a0, d0, y0), P(F, a1, d0, y0), P(F, a1, d0, y1), P(F, a0, d0, y1), nI(F), uv);
   if (faces.includes('back')) b.quad(P(F, a1, d1, y0), P(F, a0, d1, y0), P(F, a0, d1, y1), P(F, a1, d1, y1), [F.ix, 0, F.iz], uv);
@@ -70,8 +72,8 @@ export function building(B, F, w, styleName, floors, opt = {}) {
   const bays = Math.max(1, Math.round(w / 3.4));
   const uR = bays / 2;
   const up = B.get(MAT.facade[styleName]), gr = B.get(MAT.groundFloor[styleName]);
-  fQuad(gr, F, 0, w, 0, 0, gH, [0, 0, uR, 1]);
-  fQuad(up, F, 0, w, 0, gH, h, [0, 0, uR, floors / 2]);
+  fQuadG(gr, F, 0, w, 0, 0, gH, [0, 0, uR, 1], 0.66, 1.0);
+  fQuadG(up, F, 0, w, 0, gH, h, [0, 0, uR, floors / 2], 1.0, 1.1);
   if (!opt.noEnds) {
     const dR = Math.max(0.5, dep / 6.8);
     fBox(gr, F, 0, w, 0, dep, 0, gH, 'left right', [0, 0, dR, 1]);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { initPrims } from './geo.js';
 import { initTextures, setAniso, TEX } from './textures.js';
-import { initMaterials, MAT } from './materials.js';
+import { initMaterials, MAT, CURVE } from './materials.js';
 import { initPools, HEROES, flyPigeon } from './characters.js';
 import { Track } from './track.js';
 import { Coins, POWER } from './pickups.js';
@@ -16,18 +16,30 @@ import { clamp, lerp, lerpAngle, pick } from './util.js';
 import { UI } from './ui.js';
 import { Intro, STOMP_S } from './intro.js';
 
+const DEBUG = location.hash === '#debug';
+
 // ---------- Avvio del motore grafico ----------
 const canvas = document.getElementById('c');
 const DPR_MAX = Math.min(window.devicePixelRatio || 1, 2);
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: DPR_MAX < 1.5, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 } catch (e) {
   document.getElementById('loading').textContent = 'Questo dispositivo non riesce a mostrare la grafica 3D (WebGL non disponibile).';
   throw e;
 }
-let dpr = Math.min(DPR_MAX, 1.75);
+let dpr = Math.min(DPR_MAX, 1.5);
 renderer.setPixelRatio(dpr);
+// colori vivi da cartone (un po' più saturi) senza bruciare le zone molto illuminate
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
+  'vec3 CustomToneMapping( vec3 color ) { return color; }',
+  `vec3 CustomToneMapping( vec3 color ) {
+  float l = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );
+  color = max( mix( vec3( l ), color, 1.2 ), 0.0 );
+  return NeutralToneMapping( color );
+}`);
+renderer.toneMapping = THREE.CustomToneMapping;
+renderer.toneMappingExposure = 1.0;
 setAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 1500);
@@ -38,7 +50,7 @@ initPrims(); initTextures(); initMaterials(); initPools();
 const skyMat = new THREE.ShaderMaterial({
   uniforms: { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(-0.5, 0.42, 0.35).normalize() }, sunCol: { value: new THREE.Color(0xfff0d0) }, sunK: { value: 1 } },
   vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: 'uniform vec3 top; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 sunCol; uniform float sunK; varying vec3 vP; void main(){ float h = clamp(vP.y, 0.0, 1.0); vec3 c = mix(hor, top, pow(h, 0.5)); float s = max(dot(normalize(vP), sunDir), 0.0); c += sunCol * (pow(s, 90.0) * 0.9 + pow(s, 7.0) * 0.12) * sunK; gl_FragColor = vec4(c, 1.0);\n#include <colorspace_fragment>\n}',
+  fragmentShader: 'uniform vec3 top; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 sunCol; uniform float sunK; varying vec3 vP; void main(){ float h = clamp(vP.y, 0.0, 1.0); vec3 c = mix(hor, top, pow(h, 0.5)); float s = max(dot(normalize(vP), sunDir), 0.0); c += sunCol * (pow(s, 90.0) * 0.9 + pow(s, 7.0) * 0.12) * sunK; gl_FragColor = vec4(c, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
   side: THREE.BackSide, depthWrite: false,
 });
 const sky = new THREE.Mesh(new THREE.SphereGeometry(1100, 24, 12), skyMat);
@@ -266,7 +278,7 @@ const handlers = {
   },
 };
 UI.init(handlers);
-if (location.hash === '#debug') window.__mr = { get state() { return state; }, player, track, chase, handlers, coins, get runCoins() { return runCoins; }, renderer, Save, intro };
+if (DEBUG) window.__mr = { get state() { return state; }, player, track, chase, handlers, coins, get runCoins() { return runCoins; }, renderer, Save, intro, MAT, CURVE, scene, camera };
 
 // fine della scenetta: parte la corsa
 function handoff() {
@@ -347,6 +359,7 @@ function updateCamera(dt) {
     if (deathKind === 'presi' || deathT > 0.9) { caughtCam(tmpA); const k = clamp((deathT - (deathKind === 'presi' ? 0 : 0.9)) / 1.0, 0, 1); runCam(0, tmpB); const e = ease(k); for (const key in camT) camT[key] = lerp(tmpB[key], tmpA[key], e); }
     else runCam(0, camT);
   }
+  if (DEBUG && window.__camOverride) Object.assign(camT, window.__camOverride);
   const k = state === 'menu' ? 1 - Math.exp(-dt * 3) : 1;
   for (const key of ['px', 'py', 'pz', 'lx', 'ly', 'lz']) camS[key] = k === 1 ? camT[key] : lerp(camS[key], camT[key], k);
   camS.fov = lerp(camS.fov, camT.fov, 1 - Math.exp(-dt * 5));

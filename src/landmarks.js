@@ -126,7 +126,7 @@ export function galleria(B, sA, sB) {
   const a = sA + T, c = sB - T, len = c - a;
   gm.quad([HW, 0, -c], [HW, 0, -a], [HW, 18, -a], [HW, 18, -c], [-1, 0, 0], [0, 0, len / 6, 1]);
   gm.quad([-HW, 0, -a], [-HW, 0, -c], [-HW, 18, -c], [-HW, 18, -a], [1, 0, 0], [0, 0, len / 6, 1]);
-  const vg = new THREE.CylinderGeometry(HW, HW, len, 22, 1, true, Math.PI / 2, Math.PI);
+  const vg = new THREE.CylinderGeometry(HW, HW, len, 22, Math.max(1, Math.ceil(len / 8)), true, Math.PI / 2, Math.PI);
   scaleUV(vg, (Math.PI * HW) / 2.6, len / 2.6);
   B.get(MAT.vault).add(vg, M(0, 18, -(a + c) / 2, Math.PI / 2, 0, 0));
   const pr = B.get(MAT.prop);

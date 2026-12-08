@@ -1,6 +1,6 @@
 # Maranza Run
 
-Corsa infinita in 3D per le strade di Milano, nello stile di Temple Run.
+Corsa infinita in 3D per le strade di Milano, nello stile di Temple Run, con una grafica cartoon alla Subway Surfers.
 In piazza del Duomo pesti per sbaglio le TN nuove a un maranza: lui e i suoi amici si agitano e da lì parte l'inseguimento.
 
 ![La scenetta iniziale](docs/scena.png)
@@ -44,6 +44,9 @@ Dopo un paio di minuti il gioco è su `https://blfrlrnz.github.io/Maranza-Run-/`
 Tutto è generato nel codice, senza immagini o modelli esterni: palazzi, monumenti, personaggi, texture delle facciate e delle insegne, musica ed effetti sonori.
 
 - [Three.js](https://threejs.org) per la grafica 3D, [esbuild](https://esbuild.github.io) per creare il file unico.
+- Personaggi cartoon con testa grande, arti morbidi fatti al tornio e scarpe sagomate; gli oggetti piccoli hanno spigoli smussati e gli alberi chiome morbide.
+- Il mondo è curvo: le cose lontane scendono sotto l'orizzonte (lo fa lo shader di tutti i materiali, in `src/materials.js`). Per questo le superfici lunghe vengono suddivise in pezzi di 8 m.
+- Colori vivi con un tone mapping un po' più saturo, luce di sole calda e ombre azzurrine, antialiasing sempre attivo.
 - Il percorso è fatto di tratti dritti uniti da incroci (a destra, a sinistra o a T) generati all'infinito, con un controllo che evita che le strade si sovrappongano.
 - I salvataggi restano sul dispositivo; nella versione pubblicata su Claude si sincronizzano anche con il profilo.
 

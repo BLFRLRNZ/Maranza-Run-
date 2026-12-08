@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MAT } from './materials.js';
+import { MAT, bend } from './materials.js';
 import { M, PRIM } from './geo.js';
 import { SIGN, signUV } from './textures.js';
 import { FWD } from './config.js';
@@ -9,13 +9,16 @@ import { Buckets } from './city.js';
 const CAP = 900;
 export class Coins {
   constructor(scene) {
-    const geo = new THREE.CylinderGeometry(0.33, 0.33, 0.08, 18);
+    // moneta con bordo rialzato e spigoli morbidi (profilo al tornio)
+    const prof = [[0, -0.03], [0.21, -0.03], [0.25, -0.055], [0.315, -0.048], [0.346, 0], [0.315, 0.048], [0.25, 0.055], [0.21, 0.03], [0, 0.03]];
+    const geo = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 20);
     geo.rotateX(Math.PI / 2);
     this.mesh = new THREE.InstancedMesh(geo, MAT.coin, CAP);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
     this.zero = new THREE.Matrix4().makeScale(0, 0, 0);
     for (let i = 0; i < CAP; i++) this.mesh.setMatrixAt(i, this.zero);
+    this.mesh.count = 0;
     this.free = [];
     for (let i = CAP - 1; i >= 0; i--) this.free.push(i);
     this.list = [];
@@ -36,7 +39,7 @@ export class Coins {
     c.state = 2; this.dead++;
   }
   releaseSeg(seg) { for (const c of seg.coins) if (c.state !== 2) this.kill(c); seg.coins.length = 0; }
-  clear() { for (const c of this.list) if (c.state !== 2) this.kill(c); this.list = []; this.dead = 0; this.mesh.instanceMatrix.needsUpdate = true; }
+  clear() { for (const c of this.list) if (c.state !== 2) this.kill(c); this.list = []; this.dead = 0; this.mesh.count = 0; this.mesh.instanceMatrix.needsUpdate = true; }
   // restituisce il numero di monete raccolte in questo fotogramma
   update(t, dt, pl, magnet) {
     let got = 0;
@@ -61,6 +64,10 @@ export class Coins {
       this._m.compose(this._p, this._q, this._s);
       this.mesh.setMatrixAt(c.slot, this._m);
     }
+    // si disegnano solo le istanze fino all'ultima occupata
+    let top = -1;
+    for (const c of this.list) if (c.state !== 2 && c.slot > top) top = c.slot;
+    this.mesh.count = top + 1;
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.dead > 200) { this.list = this.list.filter((c) => c.state !== 2); this.dead = 0; }
     return got;
@@ -107,7 +114,7 @@ export function makePowerMesh(type) {
   for (const [geo, mat] of parts(type)) item.add(new THREE.Mesh(geo, mat));
   if (type === 'magnete') item.scale.setScalar(1.6);
   g.add(item);
-  const sp = new THREE.Sprite(MAT.glowSprite.clone());
+  const sp = new THREE.Sprite(bend(MAT.glowSprite.clone()));
   sp.material.color.set(POWER[type].color);
   sp.scale.set(1.9, 1.9, 1.9); sp.position.y = 0.1;
   g.add(sp);
