@@ -22,4 +22,13 @@ export const THREAT_TIME = 6.5;
 // direzioni: 0 = nord (-z), 1 = est (+x), 2 = sud (+z), 3 = ovest (-x)
 export const FWD = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 export const yawOf = (d) => -d * Math.PI / 2;
-export const turnDir = (d, t) => (t === 'R' ? (d + 1) & 3 : (d + 3) & 3);
+export const turnDir = (d, t) => (t === 'S' ? d : t === 'R' ? (d + 1) & 3 : (d + 3) & 3);
+// scale della metro alla fine di un tratto: lunghe STAIR_RUN metri, scendono (o salgono) di STAIR_H
+export const STAIR_RUN = 9, STAIR_H = 4.2;
+// prima delle scale che salgono la metro si alza in un atrio: la telecamera dietro di te non buca il soffitto
+export const STAIR_HALL = 8;
+export function stairOff(seg, s) {
+  if (!seg || !seg.stairs) return 0;
+  const k = Math.min(1, Math.max(0, (s - (seg.len - STAIR_RUN)) / STAIR_RUN)) * STAIR_H;
+  return seg.stairs === 'down' ? -k : k;
+}

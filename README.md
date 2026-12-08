@@ -30,12 +30,14 @@ Il gioco è in italiano e in inglese: si cambia da **Opzioni → Lingua**. In in
 
 ## Le zone di Milano
 
-Le zone si alternano mentre corri:
+Le zone arrivano sempre nello stesso ordine e durano parecchio (5–7 vie ciascuna), come un vero giro di Milano:
 
-- **Centro e Duomo**: pavé, tram arancioni che escono dalle gallerie, Galleria Vittorio Emanuele, Castello Sforzesco.
-- **Navigli**: canale, ringhiere, lampioni in ghisa con la lanterna, dehors e conche da saltare, al tramonto.
-- **Metro M1**: corridoi piastrellati, saracinesche da superare in scivolata, viaggiatori con il trolley.
-- **Porta Nuova**: grattacieli di vetro, Bosco Verticale, torre UniCredit, torre storta di CityLife.
+1. **Centro e Duomo**: pavé, tram arancioni che escono dalle gallerie, Castello Sforzesco e, a metà zona, sempre la Galleria Vittorio Emanuele.
+2. **Navigli**: canale, ringhiere, lampioni in ghisa con la lanterna, dehors e conche da saltare, al tramonto. L'ultima via finisce dritta contro un isolato: sotto il cartello **PORTA GENOVA** una scalinata larga quanto la strada scende sottoterra, e lo schermo si fa buio.
+3. **Metro M2**: 12 metri sotto la strada, una fermata per tratto, in ordine: Porta Genova, Sant'Agostino, Sant'Ambrogio, Cadorna, Lanza, Moscova, Garibaldi. Pareti piastrellate con la striscia verde e il nome della fermata ripetuto, cartelli appesi al soffitto, saracinesche da superare in scivolata, viaggiatori con il trolley. A Garibaldi la galleria si alza in un atrio con il cartello USCITA e si risale verso la luce.
+4. **Porta Nuova**: si esce in mezzo a grattacieli di vetro, Bosco Verticale, torre UniCredit, torre storta di CityLife; poi si torna verso il Duomo e il giro ricomincia.
+
+La nebbia arriva al massimo una volta per zona (mai in metro) e quando arriva resta per circa 26 secondi.
 
 ![Galleria](docs/galleria.png)
 
@@ -61,7 +63,7 @@ Tutto è generato nel codice, senza immagini o modelli esterni: palazzi, monumen
 - Effetti in corsa: polvere quando atterri, scivoli, cambi corsia o inciampi, scintille sulle monete, scia luminosa del monopattino e righe di velocità quando vai fortissimo.
 - La base trap è suonata da sintetizzatori nel codice: 808 con il sub pulito e una parte saturata che si sente anche dalle casse del telefono, cassa, clap e charleston preparati all'avvio, campanella con eco a ping-pong, pad che segue gli accordi, riverbero e "pompa" sulla cassa. Quando i maranza sono lontani la musica arriva ovattata e con più eco, quando ti sono addosso si apre del tutto.
 - Le basi sono due, sempre a 140 BPM: la trap (in la minore) e la drill (in do# minore armonico, 8 battute: 808 che scivolano, charleston a terzine, rullante in ritardo, pianoforte scuro e coro). In **Opzioni → Base** si sceglie Trap, Drill o Alterna: con Alterna la base cambia a ogni corsa e circa ogni minuto, sempre all'inizio di un giro.
-- Il percorso è fatto di tratti dritti uniti da incroci (a destra, a sinistra o a T) generati all'infinito, con un controllo che evita che le strade si sovrappongano.
+- Il percorso è fatto di tratti dritti uniti da incroci (a destra, a sinistra o a T) generati all'infinito, con un controllo che evita che le strade si sovrappongano. Le scale della metro sono tratti che finiscono dritti: il giocatore ha un'altezza del terreno (`gy`) che scende o sale lungo i gradini, e al cambio di tratto una dissolvenza nasconde il salto fino alla quota della metro.
 - I salvataggi restano sul dispositivo; nella versione pubblicata su Claude si sincronizzano anche con il profilo.
 
 | File | Contenuto |

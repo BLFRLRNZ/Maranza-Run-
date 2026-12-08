@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STATIONS } from './zones.js';
 
 // Tutte le texture sono disegnate nel codice con canvas 2D
 let ANISO = 4;
@@ -348,7 +349,7 @@ function paintMetroWall() {
   for (let yy = 0; yy < H; yy += 16) x.fillRect(0, yy, W, 1.5);
   for (let xx = 0; xx < W; xx += 32) x.fillRect(xx, 0, 1.5, H);
   speckle(x, W, H, 10);
-  x.fillStyle = '#d3261d'; x.fillRect(0, 222, W, 30);
+  x.fillStyle = '#138a45'; x.fillRect(0, 222, W, 30);
   x.fillStyle = '#f4f0e8'; x.fillRect(0, 218, W, 3); x.fillRect(0, 253, W, 3);
   x.fillStyle = '#3b3b3d'; x.fillRect(0, 336, W, 48);
   x.fillStyle = '#ffd21f'; x.fillRect(0, 380, W, 4);
@@ -594,6 +595,22 @@ function paintCamo() {
   speckle(x, S, S, 10);
   return mkTex(c, { repeat: true });
 }
+// fermate della M2: fascia verde con il nome bianco al centro, una riga per fermata
+export const STATION_ROWS = 8;
+function paintStations() {
+  const W = 1024, RH = 64, c = cv(W, RH * STATION_ROWS), x = c.getContext('2d');
+  STATIONS.forEach((n, i) => {
+    const y = i * RH;
+    // stessa striscia verde con i filetti bianchi della parete, il nome nel mezzo
+    x.fillStyle = '#138a45'; x.fillRect(0, y, W, RH);
+    x.fillStyle = '#f4f0e8'; x.fillRect(0, y, W, 5); x.fillRect(0, y + RH - 5, W, 5);
+    x.fillStyle = '#ffffff'; x.font = '800 34px "Helvetica Neue", Helvetica, Arial, sans-serif';
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(n, W / 2, y + RH / 2 + 1, W * 0.44);
+  });
+  return mkTex(c, { repeat: false });
+}
+export function stationUV(i) { const f = 0.5 / (64 * STATION_ROWS); return [0, 1 - (i + 1) / STATION_ROWS + f, 1, 1 - i / STATION_ROWS - f]; }
 // stoffa mimetica delle divise: macchie più piccole; l'angolo in alto a sinistra resta bianco
 // (lì puntano pelle, anfibi e basco, che così tengono il loro colore)
 function paintCamoCloth() {
@@ -680,4 +697,5 @@ export function initTextures() {
   TEX.camo = paintCamo(); TEX.camo.repeat.set(4, 1);
   TEX.emblem = paintEmblem();
   TEX.camoCloth = paintCamoCloth();
+  TEX.stations = paintStations();
 }

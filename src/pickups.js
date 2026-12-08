@@ -31,7 +31,7 @@ export class Coins {
     if (!this.free.length) return;
     const slot = this.free.pop();
     const f = FWD[seg.dir], r = FWD[(seg.dir + 1) & 3];
-    const c = { seg, s, x, y, slot, wx: seg.ox + f[0] * s + r[0] * x, wz: seg.oz + f[1] * s + r[1] * x, wy: y, state: 0, ph: (s * 0.37) % 6.28 };
+    const c = { seg, s, x, y, slot, wx: seg.ox + f[0] * s + r[0] * x, wz: seg.oz + f[1] * s + r[1] * x, wy: y + (seg.baseY || 0), state: 0, ph: (s * 0.37) % 6.28 };
     this.list.push(c);
     seg.coins.push(c);
   }
@@ -44,7 +44,7 @@ export class Coins {
   // restituisce il numero di monete raccolte in questo fotogramma
   update(t, dt, pl, magnet) {
     let got = 0;
-    const px = pl.wx, pz = pl.wz, py = pl.y + 0.9;
+    const px = pl.wx, pz = pl.wz, py = (pl.gy || 0) + pl.y + 0.9;
     for (const c of this.list) {
       if (c.state === 2) continue;
       if (c.state === 0) {

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { M, PRIM, GeoBuilder } from './geo.js';
 import { MAT } from './materials.js';
-import { FACADE, SIGN, signUV, shade, graffUV, GRAFF_N } from './textures.js';
-import { HW, CURB, D, FOOT } from './config.js';
+import { FACADE, SIGN, signUV, shade, graffUV, GRAFF_N, stationUV } from './textures.js';
+import { HW, CURB, D, FOOT, STAIR_RUN, STAIR_H, STAIR_HALL } from './config.js';
+import { STATIONS } from './zones.js';
 import { rand, randInt, pick, chance } from './util.js';
 
 // Raccoglie le geometrie per materiale e crea una mesh per materiale
@@ -468,8 +469,26 @@ export function tunnel(B, sA, sB, cA, cB, mask = [true, true]) {
   const gl = B.get(MAT.glow); gl.color('#fff4d6');
   for (let s = cA + 3; s < cB - 1.5; s += 6) for (const x of [-1.9, 1.9]) { gl.box(x - 0.13, H - 0.07, -s - 1.4, x + 0.13, H - 0.01, -s + 1.4, 'ny pz nz px nx'); B.halo(x, H - 0.15, -s, 2.4, '#fff1d0'); }
 }
-export function metroDecor(B, sA, sB) {
+export function metroDecor(B, sA, sB, station, signEnd = sB - 6) {
   const sb = B.get(MAT.signs), sl = B.get(MAT.signsLit), pr = B.get(MAT.prop);
+  // la fermata: fascia verde lungo le due pareti con il nome ripetuto, e cartelli appesi al soffitto
+  const si = STATIONS.indexOf(station);
+  if (si >= 0) {
+    const row = stationUV(si), sm = B.get(MAT.station), sw = B.get(MAT.stationWall), y0 = 1.722, y1 = 2.258, xr = HW - 0.02;
+    const band = (s, e, uv) => {
+      sw.quad([xr, y0, -e], [xr, y0, -s], [xr, y1, -s], [xr, y1, -e], [-1, 0, 0], uv);
+      sw.quad([-xr, y0, -s], [-xr, y0, -e], [-xr, y1, -e], [-xr, y1, -s], [1, 0, 0], uv);
+    };
+    let s = sA + 0.5;
+    for (; s + 12 <= sB - 0.5; s += 12) band(s, s + 12, row);
+    if (sB - 0.5 - s > 0.3) band(s, sB - 0.5, [0.005, row[1], 0.06, row[3]]);
+    // appesi sotto il soffitto, sopra la telecamera (che in metro resta bassa, vedi runCam)
+    for (let h = sA + 12; h < signEnd; h += 30) {
+      sm.quad([-1.8, 4.5, -h], [1.8, 4.5, -h], [1.8, 4.95, -h], [-1.8, 4.95, -h], [0, 0, 1], [0.25, row[1], 0.75, row[3]]);
+      pr.color('#1d1d1d'); pr.box(-1.86, 4.44, -h - 0.07, 1.86, 5.01, -h - 0.01, 'py ny nz px nx');
+      for (const hx of [-1.2, 1.2]) pr.box(hx - 0.015, 5.01, -h - 0.05, hx + 0.015, METRO_H, -h - 0.02, 'pz nz px nx');
+    }
+  }
   let k = 0;
   for (let s = sA + 5; s < sB - 4; s += 9) {
     const side = k++ % 2 ? 1 : -1;
@@ -483,19 +502,84 @@ export function metroDecor(B, sA, sB) {
     if (k % 3 === 0) bench(pr, side * (HW - 0.45), s + 4, side > 0 ? -Math.PI / 2 : Math.PI / 2);
     // graffiti tra un manifesto e l'altro
     if (Math.random() < 0.6) {
-      const gb = B.get(MAT.graffiti), u = graffUV(randInt(0, GRAFF_N - 1)), xg = side * (HW - 0.05), s0 = s + 2.2, s1 = s + 5.0, y0 = rand(1.7, 2.3), y1 = y0 + 1.4;
+      const gb = B.get(MAT.graffiti), u = graffUV(randInt(0, GRAFF_N - 1)), xg = side * (HW - 0.05), s0 = s + 2.2, s1 = s + 5.0, y0 = rand(2.4, 2.8), y1 = y0 + 1.4;
       if (side > 0) gb.quad([xg, y0, -s0], [xg, y0, -s1], [xg, y1, -s1], [xg, y1, -s0], [-1, 0, 0], u);
       else gb.quad([xg, y0, -s1], [xg, y0, -s0], [xg, y1, -s0], [xg, y1, -s1], [1, 0, 0], u);
     }
   }
-  for (let s = sA + 14; s < sB - 6; s += 34) {
-    const name = pick([SIGN.DUOMO, SIGN.CAIROLI, SIGN.CORDUSIO]);
-    sl.quad([-1.7, 4.0, -s], [1.5, 4.0, -s], [1.5, 4.6, -s], [-1.7, 4.6, -s], [0, 0, 1], signUV(name));
-    const m = signUV(SIGN.METRO); const cx = (m[0] + m[2]) / 2, hw = (m[2] - m[0]) * 0.13;
-    sl.quad([1.62, 4.0, -s], [2.22, 4.0, -s], [2.22, 4.6, -s], [1.62, 4.6, -s], [0, 0, 1], [cx - hw, m[1], cx + hw, m[3]]);
-    pr.color('#1d1d1d'); pr.box(-1.75, 3.96, -s - 0.06, 2.26, 4.64, -s - 0.01, 'py ny nz px nx');
-    for (const hx of [-1.2, 1.9]) pr.box(hx - 0.015, 4.64, -s - 0.05, hx + 0.015, METRO_H, -s - 0.02, 'pz nz px nx');
+}
+// fondo della prima stazione (dietro di te, quando arrivi giù dalle scale)
+export function metroBack(B, s) {
+  const H = METRO_H;
+  B.get(MAT.metroWall).quad([HW, 0, -s], [-HW, 0, -s], [-HW, H, -s], [HW, H, -s], [0, 0, -1], [0, 0, 2 * HW / 4, 1]);
+}
+// scale in fondo all'ultima via prima della metro: larghe quanto la strada, scendono sotto l'isolato.
+// Sopra l'ingresso, a cavallo della via, il cartello con il nome della fermata.
+export function stairsDown(B, L, station) {
+  const a = L - STAIR_RUN, n = 18, W = HW - 0.35, end = L + HW - 0.15, yb = -STAIR_H - 0.35;
+  const st = B.get(MAT.prop), wall = B.get(MAT.metroWall);
+  for (let k = 0; k < n; k++) {
+    const s0 = a + (k * STAIR_RUN) / n, s1 = a + ((k + 1) * STAIR_RUN) / n, y = -((k + 1) * STAIR_H) / n;
+    st.color(k % 2 ? '#a9a59d' : '#b9b5ad');
+    st.box(-W, y - 0.3, -s1, W, y, -s0, 'py');
   }
+  // pianerottolo in fondo, coperto dal marciapiede davanti all'isolato, e il buio oltre
+  st.color('#6e6a63'); st.box(-W, yb, -end, W, -STAIR_H, -L, 'py');
+  st.color('#5e5b55'); st.box(-HW, -0.4, -end, HW, 0, -(L - 0.8), 'ny py pz');
+  B.get(MAT.void).quad([-W, yb, -end + 0.02], [W, yb, -end + 0.02], [W, 0, -end + 0.02], [-W, 0, -end + 0.02], [0, 0, 1]);
+  // pareti piastrellate del pozzo e bordi in granito a livello della strada
+  const uv = [0, 0, (end - a) / 4, (STAIR_H + 0.35) / METRO_H];
+  wall.quad([W, yb, -end], [W, yb, -a], [W, 0, -a], [W, 0, -end], [-1, 0, 0], uv);
+  wall.quad([-W, yb, -a], [-W, yb, -end], [-W, 0, -end], [-W, 0, -a], [1, 0, 0], uv);
+  st.color('#cfcac0');
+  st.box(W, -0.15, -end, HW + 0.02, 0.05, -a, 'py pz px nx'); st.box(-HW - 0.02, -0.15, -end, -W, 0.05, -a, 'py pz px nx');
+  st.box(-HW, -0.15, -a - 0.12, HW, 0.03, -a + 0.02, 'py pz');
+  // ringhiere lungo i due lati
+  st.color('#2f3136');
+  for (const x of [-(W + 0.12), W + 0.12]) {
+    for (let s = a; s <= L - 0.8; s += 1.5) st.add(PRIM.cylLo, M(x, 0.55, -s, 0, 0, 0, 0.028, 1.0, 0.028));
+    st.box(x - 0.03, 1.02, -(L - 0.8), x + 0.03, 1.08, -a, 'py ny px nx');
+  }
+  // portale con il nome della fermata (si passa sotto) e il totem della metro sul marciapiede
+  const row = stationUV(Math.max(0, STATIONS.indexOf(station)));
+  const zp = -(a - 0.4), px = HW - 0.12;
+  st.color('#24262a');
+  for (const x of [-px, px]) st.add(PRIM.cylLo, M(x, 2.05, zp, 0, 0, 0, 0.08, 4.1, 0.08));
+  st.box(-px - 0.1, 3.86, zp - 0.07, px + 0.1, 4.04, zp + 0.07, 'py ny pz nz px nx');
+  st.box(-3.25, 3.1, zp - 0.04, 3.25, 3.86, zp + 0.05, 'py ny pz nz px nx');
+  B.get(MAT.station).quad([-3.15, 3.17, zp + 0.06], [3.15, 3.17, zp + 0.06], [3.15, 3.8, zp + 0.06], [-3.15, 3.8, zp + 0.06], [0, 0, 1], [0.21, row[1], 0.79, row[3]]);
+  // il totem con la M rossa sul marciapiede di destra
+  const m = signUV(SIGN.METRO), cx = (m[0] + m[2]) / 2, hw = (m[2] - m[0]) * 0.13, xt = CURB + 0.8, zt = -(a - 2.5);
+  st.color('#2a2c30'); st.add(PRIM.cylLo, M(xt, 1.4, zt, 0, 0, 0, 0.06, 2.8, 0.06));
+  st.box(xt - 0.35, 2.7, zt - 0.06, xt + 0.35, 3.4, zt + 0.04, 'py ny nz px nx pz');
+  B.get(MAT.signsLit).quad([xt - 0.32, 2.73, zt + 0.045], [xt + 0.32, 2.73, zt + 0.045], [xt + 0.32, 3.37, zt + 0.045], [xt - 0.32, 3.37, zt + 0.045], [0, 0, 1], [cx - hw, m[1], cx + hw, m[3]]);
+}
+// scale che salgono in fondo all'ultima fermata: soffitto più alto, luci e in cima la luce del giorno
+export function stairsUp(B, L) {
+  const a = L - STAIR_RUN, h0 = a - STAIR_HALL, n = 18, end = L + HW, H = METRO_H, T = STAIR_H, top = H + T, W = HW - 0.05;
+  const st = B.get(MAT.prop), wall = B.get(MAT.metroWall), gl = B.get(MAT.glow);
+  for (let k = 0; k < n; k++) {
+    const s0 = a + (k * STAIR_RUN) / n, s1 = a + ((k + 1) * STAIR_RUN) / n, y = ((k + 1) * T) / n;
+    st.color(k % 2 ? '#a9a59d' : '#b9b5ad');
+    st.box(-W, y - T / n, -s1, W, y, -s0, 'py pz');
+  }
+  st.color('#8a867e'); st.box(-W, T - 0.3, -end, W, T, -L, 'py');
+  // pareti dell'atrio: sotto come il tunnel, sopra solo piastrelle (la parte alta della texture, un po' allungata)
+  const ur = (end - h0) / 4, lo = [0, 0, ur, 1], hi = [0, 0.45, ur, 0.99];
+  wall.quad([HW, 0, -end], [HW, 0, -h0], [HW, H, -h0], [HW, H, -end], [-1, 0, 0], lo);
+  wall.quad([-HW, 0, -h0], [-HW, 0, -end], [-HW, H, -end], [-HW, H, -h0], [1, 0, 0], lo);
+  wall.quad([HW, H, -end], [HW, H, -h0], [HW, top, -h0], [HW, top, -end], [-1, 0, 0], hi);
+  wall.quad([-HW, H, -h0], [-HW, H, -end], [-HW, top, -end], [-HW, top, -h0], [1, 0, 0], hi);
+  wall.quad([-HW, H, -h0], [HW, H, -h0], [HW, top, -h0], [-HW, top, -h0], [0, 0, 1], [0, 0.45, 2 * HW / 4, 0.99]);
+  B.get(MAT.metroCeil).quad([HW, top, -h0], [-HW, top, -h0], [-HW, top, -end], [HW, top, -end], [0, -1, 0], [0, 0, HW, (end - h0) / 2]);
+  // in fondo: muro in basso e, sopra il pianerottolo, l'uscita piena di luce
+  st.color('#8f8b84'); st.box(-HW, 0, -end - 0.2, HW, T, -end, 'pz');
+  gl.color('#fffdf2'); gl.quad([-HW, T, -end + 0.02], [HW, T, -end + 0.02], [HW, top, -end + 0.02], [-HW, top, -end + 0.02], [0, 0, 1]);
+  for (let s = h0 + 3; s < end - 1; s += 5) { gl.color('#fff4d6'); gl.box(-0.15, top - 0.07, -s - 1.2, 0.15, top - 0.01, -s + 1.2, 'ny'); B.halo(0, top - 0.2, -s, 2.4, '#fff1d0'); }
+  // cartello USCITA appeso sotto il bordo dell'atrio
+  const zs = -h0 + 0.1;
+  st.color('#1d1d1d'); st.box(-1.68, H - 0.76, zs - 0.07, 1.68, H - 0.06, zs, 'py ny pz nz px nx');
+  B.get(MAT.signsLit).quad([-1.6, H - 0.71, zs + 0.01], [1.6, H - 0.71, zs + 0.01], [1.6, H - 0.11, zs + 0.01], [-1.6, H - 0.11, zs + 0.01], [0, 0, 1], signUV(SIGN.USCITA));
 }
 export function metroPortal(B, s) {
   const pr = B.get(MAT.prop);
@@ -511,6 +595,7 @@ export function metroPortal(B, s) {
 export function junctionEnd(B, seg, zone, landmark, tram = {}) {
   const L = seg.len;
   if (zone.side === 'tunnel') {
+    if (seg.type === 'S') return; // in fondo ci sono le scale che salgono (stairsUp)
     const w = B.get(MAT.metroWall), H = METRO_H;
     w.quad([-HW, 0, -(L + HW)], [HW, 0, -(L + HW)], [HW, H, -(L + HW)], [-HW, H, -(L + HW)], [0, 0, 1], [0, 0, 2 * HW / 4, 1]);
     if (seg.type === 'L') tunnel(B, L - HW, L + HW, 0, 0, [false, true]);

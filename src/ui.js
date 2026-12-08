@@ -78,6 +78,11 @@ export const UI = {
     this.until[id] = performance.now() + dur * 1000;
   },
   bars(on) { $('bars').classList.toggle('on', !!on); },
+  fade(a, col) {
+    const el = $('fade'), o = a > 0.002 ? a.toFixed(3) : '0';
+    if (el.style.opacity !== o) el.style.opacity = o;
+    if (a > 0.002 && el.dataset.c !== col) { el.dataset.c = col; el.style.background = col; }
+  },
   skip(on) { $('skip').hidden = !on; },
   // scritte da fumetto che saltano fuori dalla rissa
   bonk(text, x, y) {

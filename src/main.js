@@ -13,7 +13,7 @@ import { Sound } from './audio.js';
 import { Save } from './save.js';
 import { Missions } from './missions.js';
 import { ZONES, FOG_EVENT } from './zones.js';
-import { FWD, LANE_W, THREAT_TIME, CHASE_FAR, CHASE_NEAR } from './config.js';
+import { FWD, LANE_W, THREAT_TIME, CHASE_FAR, CHASE_NEAR, STAIR_H, stairOff } from './config.js';
 import { clamp, lerp, lerpAngle, pick } from './util.js';
 import { UI } from './ui.js';
 import { Intro, STOMP_S } from './intro.js';
@@ -134,12 +134,14 @@ const _w = new THREE.Color(0xffffff);
 const _c = new THREE.Color();
 let envZone = 'centro';
 let fogEvent = 0;
+// dissolvenza delle scale della metro (al buio scendendo, alla luce salendo)
+let fadeOut = 0, fadeCol = '#000';
 function stepEnv(dt, instant) {
   const z = ZONES[envZone].env;
   const k = instant ? 1 : 1 - Math.exp(-dt * 1.7);
   const L = (c, hex) => c.lerp(_c.set(hex), k);
   L(env.top, z.top); L(env.hor, z.hor); L(env.hs, z.hemiSky); L(env.hg, z.hemiGround); L(env.sun, z.sun);
-  const fe = fogEvent > 0;
+  const fe = fogEvent > 0 && envZone !== 'metro';
   L(env.fog, fe ? FOG_EVENT.fog : z.fog);
   env.near = lerp(env.near, fe ? FOG_EVENT.near : z.near, k);
   env.far = lerp(env.far, fe ? FOG_EVENT.far : z.far, k);
@@ -194,7 +196,7 @@ const fx = new FX(scene, camera);
 // polvere ai piedi del giocatore (dx: spostamento laterale, back: dietro di lui)
 function feetDust(n, spread, size, back = 0, side = 0, col) {
   const fx_ = -Math.sin(player.yaw), fz_ = -Math.cos(player.yaw);
-  fx.puff(player.wx - fx_ * back + fz_ * -side, Math.max(0, player.y) + 0.06, player.wz - fz_ * back + fx_ * side, n, spread, size, col);
+  fx.puff(player.wx - fx_ * back + fz_ * -side, player.gy + Math.max(0, player.y) + 0.06, player.wz - fz_ * back + fx_ * side, n, spread, size, col);
 }
 let slideFx = 0, trailFx = 0;
 const fwdX = () => -Math.sin(player.yaw), fwdZ = () => -Math.cos(player.yaw);
@@ -240,19 +242,24 @@ const game = {
         if (data && data.kind === 'presidio') soldierSay(data, SOLDIER_OOPS, 1.8);
         break;
       case 'shield': snd.shield(); UI.toast(t('Il panettone ti ha salvato!'), '#f2b23a', 1.8); stat('shields'); break;
-      case 'smash': snd.smash(); feetDust(8, 0.8, 0.22, -1.0); fx.sparks(player.wx + fwdX() * 1.0, 1.0, player.wz + fwdZ() * 1.0, 10, '#fff3b0', 4); break;
+      case 'smash': snd.smash(); feetDust(8, 0.8, 0.22, -1.0); fx.sparks(player.wx + fwdX() * 1.0, player.gy + 1.0, player.wz + fwdZ() * 1.0, 10, '#fff3b0', 4); break;
       case 'feathers': UI.feathers(); snd.pigeons(); break;
       default: break;
     }
   },
   onEnterSeg(seg) {
+    // giù o su per le scale della metro: si riappare dall'altra parte mentre lo schermo torna visibile
+    const viaStairs = !!seg.parent && !!seg.parent.stairs;
+    if (viaStairs) { fadeOut = 0.55; fadeCol = seg.parent.stairs === 'down' ? '#000' : '#fff'; }
     if (seg.zone !== lastZone) {
       lastZone = seg.zone; envZone = seg.zone;
-      UI.toast(t(ZONES[seg.zone].label).toUpperCase(), '#19c3b0', 1.8);
+      if (seg.zone === 'metro') fogEvent = 0;
+      if (viaStairs) stepEnv(0, true);
+      UI.toast(seg.zone === 'metro' && seg.station ? 'M2 · ' + seg.station : t(ZONES[seg.zone].label).toUpperCase(), seg.zone === 'metro' ? '#1fa64f' : '#19c3b0', 1.8);
       if (seg.zone !== 'centro') setRunStat(seg.zone, 1);
-    }
+    } else if (seg.zone === 'metro' && seg.station) UI.toast(seg.station, '#1fa64f', 1.4);
     if (seg.variant === 'galleria') UI.toast('GALLERIA VITTORIO EMANUELE', '#f2b23a', 1.8);
-    if (seg.fog) { fogEvent = 8; setTimeout(() => { if (state === 'run') UI.toast(t('NEBBIA!'), '#9fb0c4', 1.5); }, 400); }
+    if (seg.fog) { fogEvent = 26; setTimeout(() => { if (state === 'run') UI.toast(t('NEBBIA!'), '#9fb0c4', 1.5); }, 400); }
   },
   onDeath(kind) {
     state = 'dying'; deathT = 0; deathKind = kind;
@@ -451,9 +458,11 @@ function runCam(dt, o) {
   const fx = -Math.sin(camS.yaw), fz = -Math.cos(camS.yaw);
   const r = FWD[(player.seg.dir + 1) & 3];
   const ax = player.wx - r[0] * player.x * 0.3, az = player.wz - r[1] * player.x * 0.3;
-  const py = Math.max(-0.5, player.y);
-  o.px = ax - fx * P.back; o.pz = az - fz * P.back; o.py = P.up + py * 0.5;
-  o.lx = ax + fx * P.ahead; o.lz = az + fz * P.ahead; o.ly = P.lookUp + py * 0.35;
+  const py = Math.max(-0.5, player.y), gy = player.gy || 0;
+  o.px = ax - fx * P.back; o.pz = az - fz * P.back; o.py = gy + P.up + py * 0.5;
+  o.lx = ax + fx * P.ahead; o.lz = az + fz * P.ahead; o.ly = gy + P.lookUp + py * 0.35;
+  // in metro la telecamera non sale sopra i cartelli appesi al soffitto (nemmeno quando salti)
+  if (player.seg.zone === 'metro') o.py = Math.min(o.py, gy + 4.3);
   o.fov = P.fov + (player.turbo > 0 ? 9 : 0) + clamp((player.speed - 14) / 14, 0, 1) * 4;
 }
 let menuView = 'main';
@@ -469,8 +478,8 @@ function shopCam(t, o) {
 function caughtCam(o) {
   const yaw = player.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
   const d = brawl.active ? 5.3 : 4.4;
-  o.px = player.wx + fx * d + rx * 1.9; o.pz = player.wz + fz * d + rz * 1.9; o.py = brawl.active ? 2.4 : 2.1;
-  o.lx = player.wx - fx * 1.5; o.lz = player.wz - fz * 1.5; o.ly = 1.1;
+  o.px = player.wx + fx * d + rx * 1.9; o.pz = player.wz + fz * d + rz * 1.9; o.py = (player.gy || 0) + (brawl.active ? 2.4 : 2.1);
+  o.lx = player.wx - fx * 1.5; o.lz = player.wz - fz * 1.5; o.ly = (player.gy || 0) + 1.1;
   o.fov = camera.aspect < 0.8 ? 70 : 58;
 }
 const tmpA = { px: 0, py: 0, pz: 0, lx: 0, ly: 0, lz: 0, fov: 65 }, tmpB = { ...tmpA };
@@ -574,21 +583,32 @@ function frame(now) {
     // polvere mentre scivoli, scia luminosa e scintille del monopattino
     if (player.sliding && !player.air) { slideFx -= dt; if (slideFx <= 0) { slideFx = 0.06; feetDust(1, 0.25, 0.13, 0.3); } }
     if (player.turbo > 0) {
-      fx.trail.push(player.wx - fwdX() * 0.5, Math.max(0, player.y) + 0.04, player.wz - fwdZ() * 0.5, T);
+      fx.trail.push(player.wx - fwdX() * 0.5, player.gy + Math.max(0, player.y) + 0.04, player.wz - fwdZ() * 0.5, T);
       trailFx -= dt;
-      if (trailFx <= 0) { trailFx = 0.08; fx.sparks(player.wx - fwdX() * 0.55, Math.max(0, player.y) + 0.12, player.wz - fwdZ() * 0.55, 1, '#5ff2dc', 1.4, 0.06, 0.7); }
+      if (trailFx <= 0) { trailFx = 0.08; fx.sparks(player.wx - fwdX() * 0.55, player.gy + Math.max(0, player.y) + 0.12, player.wz - fwdZ() * 0.55, 1, '#5ff2dc', 1.4, 0.06, 0.7); }
     }
   }
   fx.update(dt, T);
   stepEnv(dt, false);
   updateCamera(dt);
+  {
+    let fa = 0;
+    if (state === 'run' || state === 'dying' || state === 'pause') {
+      const so = stairOff(player.seg, player.s);
+      if (so !== 0) { fa = clamp((Math.abs(so) - STAIR_H * 0.4) / (STAIR_H * 0.6), 0, 1); fadeCol = so < 0 ? '#000' : '#fff'; }
+      if (fadeOut > 0) { if (state === 'run') fadeOut = Math.max(0, fadeOut - dt); fa = Math.max(fa, fadeOut / 0.55); }
+      // se ti prendono proprio sulle scale, la rissa si vede lo stesso
+      if (state === 'dying') fa *= clamp(1 - deathT * 2, 0, 1);
+    } else fadeOut = 0;
+    UI.fade(fa, fadeCol);
+  }
   // righe di velocità: forti col turbo, leggere quando vai fortissimo
   {
     const on = state === 'run' && player.alive;
     const target = !on ? 0 : player.turbo > 0 ? 1 : clamp((player.speed - 19) / 8, 0, 1) * 0.55;
     // punto di fuga della strada (con la curvatura del mondo)
     const ax = player.wx + fwdX() * 70, az = player.wz + fwdZ() * 70, ddx = ax - camera.position.x, ddz = az - camera.position.z;
-    _v.set(ax, 1.2 - CURVE.value * (ddx * ddx + ddz * ddz), az).project(camera);
+    _v.set(ax, (player.gy || 0) + 1.2 - CURVE.value * (ddx * ddx + ddz * ddz), az).project(camera);
     const tb = player.turbo > 0;
     fx.lines.update(dt, target, clamp(_v.x, -0.4, 0.4), clamp(_v.y, -0.2, 0.6), innerWidth, innerHeight, tb ? 0.8 : 1, 1, tb ? 0.95 : 1);
   }
@@ -617,7 +637,7 @@ function brawlStep(dt) {
     const near = Math.hypot(lead.x - player.wx, lead.z - player.wz) < 1.7;
     if ((deathKind === 'presi' && deathT > 0.25) || (deathKind !== 'presi' && deathT > 1.15 && (near || deathT > 1.35))) {
       brawlPending = false;
-      brawl.start(player.wx, player.wz, player.yaw);
+      brawl.start(player.wx, player.wz, player.yaw, player.gy || 0);
       brawlEnd = deathT + FIGHT + CLEAR + 0.9;
       player.hidden = true; chase.hidden = true;
       snd.dust(); shakeAmt = Math.max(shakeAmt, 0.3); nextBonk = T + 0.12;
@@ -690,7 +710,7 @@ function runLogic(dt) {
   tutT += dt;
   if (tutT > 0.8 && tutT < 1) tut('lanes', 'Scorri ← → per cambiare corsia', 2.6);
   const toJ = seg.len - player.s;
-  if (toJ < 38 && toJ > 10) {
+  if (seg.type !== 'S' && toJ < 38 && toJ > 10) {
     const msg = seg.type === 'T' ? 'Incrocio! Scorri ← o → per girare' : seg.type === 'L' ? 'Incrocio! Scorri ← per girare' : 'Incrocio! Scorri → per girare';
     tut('turn', msg, 2.4);
   }

@@ -104,6 +104,10 @@ export function initMaterials() {
   MAT.graffiti = L({ map: TEX.graffiti, alphaTest: 0.45, alphaToCoverage: true });
   // aloni delle luci: punti additivi con la dimensione per punto (attributo hsize)
   MAT.halo = new THREE.PointsMaterial({ map: TEX.glow, size: 1, sizeAttenuation: true, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.2 });
+  // cartelli delle fermate (illuminati) e il buio in fondo alle scale della metro
+  MAT.station = new THREE.MeshBasicMaterial({ map: TEX.stations });
+  MAT.stationWall = L({ map: TEX.stations });
+  MAT.void = new THREE.MeshBasicMaterial({ color: 0x000000 });
   // gazebo dei soldati: telo mimetico e balza con lo stemma
   MAT.camo = L({ map: TEX.camo });
   MAT.emblem = L({ map: TEX.emblem, side: THREE.DoubleSide });
@@ -113,7 +117,7 @@ export function initMaterials() {
   // chi fa ombra e chi la riceve: i palazzi fanno ombra sulla strada, i pavimenti la ricevono soltanto
   for (const k of ['prop', 'char', 'charCamo', 'brick', 'galleria', 'duomo', 'tramSide', 'tramFront', 'metroWall']) if (MAT[k]) flag(MAT[k], true, true, k === 'brick' || k === 'galleria' || k === 'duomo' || k === 'metroWall');
   for (const f of [...Object.values(MAT.facade), ...Object.values(MAT.groundFloor)]) flag(f, true, true, true);
-  for (const k of ['pave', 'lastre', 'sidewalk', 'terrazzo', 'mosaic', 'dirt', 'water', 'fence', 'rail', 'signs', 'graffiti']) if (MAT[k]) flag(MAT[k], false, true);
+  for (const k of ['pave', 'lastre', 'sidewalk', 'terrazzo', 'mosaic', 'dirt', 'water', 'fence', 'rail', 'signs', 'graffiti', 'stationWall']) if (MAT[k]) flag(MAT[k], false, true);
   if (MAT.metroCeil) flag(MAT.metroCeil, true, false, true);
   flag(MAT.camo, true, true, true); flag(MAT.emblem, true, true, true);
   // tutto il mondo si curva, tranne lo skyline sullo sfondo

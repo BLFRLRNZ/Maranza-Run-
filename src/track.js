@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { HW, D, FOOT, CURB, FWD, yawOf, turnDir, AHEAD, LANE_W, SPEED_START, SPEED_MAX, ACCEL } from './config.js';
-import { ZONES, ZONE_ORDER } from './zones.js';
-import { Buckets, sidewalks, strip, cutRanges, cableLamps, lampione, tramRails, bufferStop, stopSign, fillSide, canalSide, tunnel, metroDecor, metroPortal, junctionEnd, tree, bench, sideFrame, NAVIGLI_SIGNS } from './city.js';
+import { HW, D, FOOT, CURB, FWD, yawOf, turnDir, AHEAD, LANE_W, SPEED_START, SPEED_MAX, ACCEL, STAIR_RUN, STAIR_HALL } from './config.js';
+import { ZONES, ZONE_ORDER, METRO_Y, STATIONS } from './zones.js';
+import { Buckets, sidewalks, strip, cutRanges, cableLamps, lampione, tramRails, bufferStop, stopSign, fillSide, canalSide, tunnel, metroDecor, metroPortal, metroBack, stairsDown, stairsUp, junctionEnd, tree, bench, sideFrame, NAVIGLI_SIGNS } from './city.js';
 import { duomo, castello, galleria, boscoVerticale, unicredit, hadid, startPiazza } from './landmarks.js';
 import { makeRow, updateObstacle, mkPiccioni, tramFromTunnel, LX } from './obstacles.js';
 import { makePowerMesh } from './pickups.js';
@@ -54,7 +54,7 @@ export class Track {
       seg.ox = parent.ox + f[0] * parent.len; seg.oz = parent.oz + f[1] * parent.len;
       seg.genStart = parent.genStart + parent.len;
     }
-    if (!parent) { seg.zone = 'centro'; seg.zoneCount = 1; seg.zoneLen = randInt(3, 4); seg.zoneKey = 'z' + seg.id; seg.zoneStart = true; }
+    if (!parent) { seg.zone = 'centro'; seg.zoneCount = 1; seg.zoneLen = randInt(5, 6); seg.zoneKey = 'z' + seg.id; seg.zoneStart = true; }
     else if (parent.zoneCount >= parent.zoneLen) {
       const i = ZONE_ORDER.indexOf(parent.zone);
       seg.zone = ZONE_ORDER[(i + 1) % ZONE_ORDER.length];
@@ -63,14 +63,19 @@ export class Track {
     } else { seg.zone = parent.zone; seg.zoneCount = parent.zoneCount + 1; seg.zoneLen = parent.zoneLen; seg.zoneKey = parent.zoneKey; }
     const Z = ZONES[seg.zone];
     const fl = this.zoneFlags(seg);
+    // la metro è sotto la strada; ogni tratto di metro è una fermata della M2
+    seg.baseY = seg.zone === 'metro' ? METRO_Y : 0;
+    seg.station = seg.zone === 'metro' ? STATIONS[Math.min(STATIONS.length - 1, seg.zoneCount - 1)] : null;
     seg.variant = Z.side;
-    if (seg.zone === 'centro' && parent && seg.zoneCount >= 2 && !fl.galleria && chance(0.7)) { seg.variant = 'galleria'; fl.galleria = true; }
+    // in centro la Galleria c'è sempre, a metà zona
+    // (anche tutte e due le strade di un incrocio a T: una sola delle due verrà percorsa)
+    if (seg.zone === 'centro' && parent && seg.zoneCount === 3) seg.variant = 'galleria';
     seg.canal = chance(0.5) ? 1 : -1;
     seg.sStart = parent ? HW : -66;
     let want;
     if (!parent) want = 170;
     else if (seg.variant === 'galleria') want = 96;
-    else if (seg.variant === 'tunnel') want = rand(85, 125);
+    else if (seg.variant === 'tunnel') want = rand(80, 110);
     else want = rand(85, 140);
     if (parent && seg.variant !== 'galleria') want += clamp(seg.genStart / 110, 0, 35);
     seg.len = want;
@@ -80,9 +85,25 @@ export class Track {
     seg.box = this.boxFor(seg, seg.len);
     seg.diff = clamp((seg.genStart - 120) / 3300, 0, 1);
     seg.type = this.decideJunction(seg);
-    seg.fog = parent && seg.variant !== 'tunnel' && seg.genStart > 700 && chance(0.12);
+    // l'ultima via prima della metro finisce dritta con le scale che scendono; l'ultima fermata con quelle che salgono.
+    // Se dritto non c'è spazio, la zona dura una via in più e ci si riprova.
+    seg.stairs = null;
+    if (parent && seg.zoneCount >= seg.zoneLen) {
+      const nextZone = ZONE_ORDER[(ZONE_ORDER.indexOf(seg.zone) + 1) % ZONE_ORDER.length];
+      if (nextZone === 'metro' || seg.zone === 'metro') {
+        if (this.straightOk(seg)) { seg.type = 'S'; seg.stairs = seg.zone === 'metro' ? 'up' : 'down'; }
+        else seg.zoneLen++;
+      }
+    }
+    // nebbia: al massimo una volta per zona e mai in metro (quando arriva dura un bel po', vedi main.js)
+    seg.fog = !!parent && seg.variant !== 'tunnel' && seg.genStart > 700 && !fl.fog && chance(0.09);
+    if (seg.fog) fl.fog = true;
     this.segs.push(seg);
     return seg;
+  }
+  straightOk(seg) {
+    const f = FWD[seg.dir], ex = seg.ox + f[0] * seg.len, ez = seg.oz + f[1] * seg.len;
+    return !this.overlaps(this.boxFor({ parent: seg, dir: seg.dir, ox: ex, oz: ez }, 90), seg);
   }
   decideJunction(seg) {
     const f = FWD[seg.dir];
@@ -168,7 +189,7 @@ export class Track {
     this.makeChildren(seg);
     const B = new Buckets();
     const g = new THREE.Group();
-    g.position.set(seg.ox, 0, seg.oz); g.rotation.y = yawOf(seg.dir);
+    g.position.set(seg.ox, seg.baseY, seg.oz); g.rotation.y = yawOf(seg.dir);
     g.updateMatrix(); g.matrixAutoUpdate = false;
     seg.group = g;
     const L = seg.len, sA = seg.sStart;
@@ -185,17 +206,28 @@ export class Track {
     const holes = [];
     this.genRows(seg, holes);
     const ptun = seg.parent && seg.parent.variant === 'tunnel';
-    const sideS = !seg.parent ? -12 : ptun ? HW : HW + D;
-    const sideE = L - HW;
+    // si arriva in metro dalle scale / si esce dalla metro: il tratto comincia subito, senza incrocio
+    const arrive = tun && !!seg.parent && seg.parent.stairs === 'down';
+    const fromMetro = !tun && !!seg.parent && seg.parent.stairs === 'up';
+    const down = seg.stairs === 'down', up = seg.stairs === 'up';
+    const sideS = !seg.parent ? -12 : fromMetro ? -HW - 12 : ptun ? HW : HW + D;
+    // con le scale in fondo: marciapiedi e arredi finiscono prima, i palazzi ai lati arrivano fino in fondo
+    const sideE = down ? L - STAIR_RUN - 0.6 : L - HW;
+    const bldE = down ? L + HW : sideE;
+    if (down) holes.push({ s0: L - STAIR_RUN, s1: L + HW + 1 });
     // pavimento
     const gm = MAT[Z.ground];
     const gb = B.get(gm);
     if (tun) {
-      for (const [a, c] of cutRanges(sA, L + HW, holes)) strip(gb, -HW, HW, a, c, 0, 2);
-      const tS = ptun ? HW : HW + D;
-      if (!ptun && seg.parent) metroPortal(B, tS);
-      tunnel(B, tS, sideE, tS, L + HW);
-      metroDecor(B, tS, sideE);
+      const tS = arrive ? -HW : ptun ? HW : HW + D;
+      for (const [a, c] of cutRanges(arrive ? -HW : sA, up ? L + HW : L + HW, holes)) strip(gb, -HW, HW, a, c, 0, 2);
+      if (arrive) metroBack(B, -HW);
+      else if (!ptun && seg.parent) metroPortal(B, tS);
+      const stairA = L - STAIR_RUN;
+      tunnel(B, tS, up ? stairA - STAIR_HALL : sideE, tS, up ? stairA - STAIR_HALL : L + HW);
+      // all'ultima fermata niente cartelli appesi vicino all'atrio: davanti alle scale si vede USCITA
+      metroDecor(B, tS, up ? stairA - 2 : sideE, seg.station, up ? stairA - STAIR_HALL - 24 : sideE - 6);
+      if (up) stairsUp(B, L);
     } else if (gal) {
       const pv = B.get(MAT.pave);
       for (const [a, c] of cutRanges(sA, sideS, holes)) strip(pv, -CURB, CURB, a, c);
@@ -204,24 +236,27 @@ export class Track {
       strip(pv, -HW, HW, L - HW, L + HW);
       galleria(B, sideS, sideE);
     } else {
-      const startS = seg.parent ? sA : -12;
-      for (const [a, c] of cutRanges(startS, sideE, holes)) strip(gb, -CURB, CURB, a, c);
-      strip(gb, -HW, HW, L - HW, L + HW);
+      const startS = !seg.parent ? -12 : fromMetro ? -HW - 12 : sA;
+      for (const [a, c] of cutRanges(startS, down ? L - STAIR_RUN : sideE, holes)) strip(gb, -CURB, CURB, a, c);
+      if (!down) strip(gb, -HW, HW, L - HW, L + HW);
       const canalMask = seg.variant === 'canal' ? (seg.canal > 0 ? [true, true] : [true, true]) : [true, true];
-      sidewalks(B, startS, sideE, holes, canalMask);
+      sidewalks(B, startS, down ? L - STAIR_RUN : sideE, holes, canalMask);
     }
     // lati
     if (seg.variant === 'buildings') {
-      if (seg.zone === 'moderno') this.modernSides(B, seg, Z, fl, sideS, sideE);
-      else { fillSide(B, 1, sideS, sideE, Z); fillSide(B, -1, sideS, sideE, Z); }
+      if (seg.zone === 'moderno') this.modernSides(B, seg, Z, fl, sideS, bldE);
+      else { fillSide(B, 1, sideS, bldE, Z); fillSide(B, -1, sideS, bldE, Z); }
     } else if (seg.variant === 'canal') {
+      // con le scale in fondo il canale finisce contro un isolato
       canalSide(B, seg.canal, sideS, sideE, Z);
-      fillSide(B, -seg.canal, sideS, sideE, Z, { signSet: NAVIGLI_SIGNS });
+      if (down) fillSide(B, seg.canal, sideE, bldE, Z, { signSet: NAVIGLI_SIGNS });
+      fillSide(B, -seg.canal, sideS, bldE, Z, { signSet: NAVIGLI_SIGNS });
     }
     // incrocio (con le gallerie del tram: in fondo alla via e, se la via dopo la curva ha le rotaie, nel palazzo di fianco)
     const kid = seg.type !== 'T' ? seg.children[seg.type] : null;
     const kidRails = !!kid && kid.zone === 'centro' && kid.variant === 'buildings';
     junctionEnd(B, seg, Z, lm, { end: seg.tramEnd, side: kidRails });
+    if (down) stairsDown(B, L, STATIONS[0]);
     // arredo (lasciando libero il marciapiede intorno alle edicole degli agguati)
     const pr = B.get(MAT.prop);
     const clears = seg.obs.filter((o) => o.clear).map((o) => o.clear);
@@ -291,7 +326,8 @@ export class Track {
   genRows(seg, holes) {
     const L = seg.len;
     const zone = seg.variant === 'galleria' ? 'galleria' : seg.zone;
-    let s = seg.parent ? HW + D + 6 + rand(0, 6) : 62;
+    // in fondo alle scale si riappare mentre lo schermo torna visibile: i primi ostacoli un po' più in là
+    let s = !seg.parent ? 62 : seg.parent.stairs ? 42 + rand(0, 6) : HW + D + 6 + rand(0, 6);
     const endS = L - HW - 16;
     let prevCenter = -999;
     const rows = [];

@@ -30,7 +30,7 @@ export class Chase {
   stage(i, x, z, yaw, y = 0) {
     const r = this.rigs[i];
     r.root.position.set(x, y, z); r.root.rotation.y = yaw; r.root.visible = true;
-    this.shadows[i].position.set(x, 0.035, z); this.shadows[i].visible = true;
+    this.shadows[i].position.set(x, y + 0.035, z); this.shadows[i].visible = true;
   }
   startBlend() {
     this.from = this.rigs.map((r) => r.root.position.clone());
@@ -38,7 +38,8 @@ export class Chase {
   }
   push(pl) {
     const last = this.trail[this.trail.length - 1];
-    if (!last || pl.dist - last.d > 0.2) this.trail.push({ d: pl.dist, x: pl.wx, y: Math.max(0, pl.y), z: pl.wz, yaw: pl.yaw });
+    // y = altezza nel mondo (terreno, scale e metro comprese, più il salto)
+    if (!last || pl.dist - last.d > 0.2) this.trail.push({ d: pl.dist, x: pl.wx, y: (pl.gy || 0) + Math.max(0, pl.y), z: pl.wz, yaw: pl.yaw });
     if (this.trail.length > 700) this.trail.splice(0, 200);
   }
   sample(d, out) {
@@ -46,7 +47,7 @@ export class Chase {
     if (!tr.length) return null;
     if (d <= tr[0].d) {
       const p = tr[0], k = p.d - d;
-      out.x = p.x + Math.sin(p.yaw) * k; out.z = p.z + Math.cos(p.yaw) * k; out.y = 0; out.yaw = p.yaw;
+      out.x = p.x + Math.sin(p.yaw) * k; out.z = p.z + Math.cos(p.yaw) * k; out.y = p.y; out.yaw = p.yaw;
       return out;
     }
     let lo = 0, hi = tr.length - 1;
@@ -64,10 +65,10 @@ export class Chase {
     const spots = [[-3.2, 0.2], [-4.6, -1.3], [-4.9, 1.4]];
     this.rigs.forEach((r, i) => {
       const [b, l] = spots[i];
-      r.root.position.set(pl.wx + fx * b + rx * l, 0, pl.wz + fz * b + rz * l);
+      r.root.position.set(pl.wx + fx * b + rx * l, pl.gy || 0, pl.wz + fz * b + rz * l);
       r.root.rotation.y = pl.yaw + (i === 0 ? 0 : i === 1 ? 0.35 : -0.35);
       if (i === 0) posePoint(r, t); else if (i === 1) poseAngry(r, t + 1); else poseIdle(r, t + 2);
-      this.shadows[i].position.set(r.root.position.x, 0.035, r.root.position.z);
+      this.shadows[i].position.set(r.root.position.x, r.root.position.y + 0.035, r.root.position.z);
     });
   }
   update(dt, t, pl, speed) {
@@ -89,7 +90,7 @@ export class Chase {
       if (this.closing && this.gap < 1.4) poseAngry(r, t + i);
       else { r.ph += dt * (Math.min(speed, 22) * 0.6 + 2); poseRun(r, r.ph + i * 1.3); }
       if (this.blend > 0) smoothRig(r, 1 - Math.exp(-dt * 10));
-      this.shadows[i].position.set(r.root.position.x, 0.035, r.root.position.z);
+      this.shadows[i].position.set(r.root.position.x, (pl.gy || 0) + 0.035, r.root.position.z);
       this.shadows[i].visible = r.root.visible;
     });
   }
@@ -100,12 +101,12 @@ export class Chase {
     this.rigs.forEach((r, i) => {
       const [b, l] = spots[i];
       const x = pl.wx + fx * b + rx * l, z = pl.wz + fz * b + rz * l;
-      r.root.position.set(x, 0, z);
+      r.root.position.set(x, pl.gy || 0, z);
       const cx = pl.wx - fx * 1.0, cz = pl.wz - fz * 1.0;
       r.root.rotation.y = Math.atan2(-(cx - x), -(cz - z)) + (i ? 0 : 0.25);
       r.root.visible = true;
       if (i === 0) posePoint(r, t); else poseDance(r, t + i * 0.37, i - 1);
-      this.shadows[i].position.set(x, 0.035, z); this.shadows[i].visible = true;
+      this.shadows[i].position.set(x, (pl.gy || 0) + 0.035, z); this.shadows[i].visible = true;
     });
   }
   headPos(out, i = 0) {

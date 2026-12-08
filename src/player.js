@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LANE_W, HW, SPEED_START, SPEED_MAX, ACCEL, GRAVITY, JUMP_V, SLIDE_TIME, PH, PH_SLIDE, PW, PD, FWD, yawOf, THREAT_TIME } from './config.js';
+import { LANE_W, HW, SPEED_START, SPEED_MAX, ACCEL, GRAVITY, JUMP_V, SLIDE_TIME, PH, PH_SLIDE, PW, PD, FWD, yawOf, THREAT_TIME, stairOff } from './config.js';
 import { makeRig, makeShadow, poseRun, poseJump, poseSlide, poseStumble, poseFall, poseIdle, poseRide, poseScared, resetPose, makePhone, poseKO, smoothRig } from './characters.js';
 import { knock } from './obstacles.js';
 import { MAT } from './materials.js';
@@ -81,6 +81,8 @@ export class Player {
     const f = FWD[this.seg.dir], r = FWD[(this.seg.dir + 1) & 3];
     this.wx = this.seg.ox + f[0] * this.s + r[0] * this.x;
     this.wz = this.seg.oz + f[1] * this.s + r[1] * this.x;
+    // altezza del terreno nel mondo: la metro è più in basso, sulle scale si scende o si sale
+    this.gy = (this.seg.baseY || 0) + stairOff(this.seg, this.s);
   }
   get sliding() { return this.slide > 0; }
   act(a, game) {
@@ -150,10 +152,24 @@ export class Player {
       }
     }
     const seg = this.seg, toJ = seg.len - this.s;
-    if (this.turbo > 0 && !this.pendingTurn && toJ < 4) this.pendingTurn = seg.type === 'T' ? (Math.random() < 0.5 ? 'L' : 'R') : seg.type;
-    if (this.pendingTurn && toJ <= 1.0) { this.doTurn(game); }
+    if (this.turbo > 0 && !this.pendingTurn && toJ < 4 && seg.type !== 'S') this.pendingTurn = seg.type === 'T' ? (Math.random() < 0.5 ? 'L' : 'R') : seg.type;
+    if (seg.type === 'S' && toJ <= 0) { this.goStraight(game); }
+    else if (this.pendingTurn && toJ <= 1.0) { this.doTurn(game); }
     else if (this.s > seg.len + HW - 1.2) { this.s = seg.len + HW - 1.2; this.die('muro', game); return; }
     this.collide(game);
+  }
+  // in fondo alle scale della metro si prosegue dritti nel tratto dopo
+  goStraight(game) {
+    const seg = this.seg;
+    game.track.makeChildren(seg);
+    const c = seg.children.S;
+    if (!c) return;
+    if (!c.built) game.track.build(c);
+    game.track.choose(seg, 'S');
+    const ns = this.s - seg.len;
+    this.seg = c; this.s = ns; this.prevS = ns; this.pendingTurn = null;
+    this.computeWorld();
+    game.onEnterSeg(c);
   }
   doTurn(game) {
     const t = this.pendingTurn; this.pendingTurn = null;
@@ -240,7 +256,7 @@ export class Player {
   visual(dt, t) {
     this.computeWorld();
     this.yaw = lerpAngle(this.yaw, yawOf(this.seg.dir), 1 - Math.exp(-dt * 14));
-    this.group.position.set(this.wx, this.y, this.wz);
+    this.group.position.set(this.wx, this.gy + this.y, this.wz);
     this.group.rotation.set(0, this.yaw, this.alive ? -(this.lane * LANE_W - this.x) * 0.06 : 0);
     const r = this.rig;
     this.scooter.visible = this.turbo > 0 && this.alive;

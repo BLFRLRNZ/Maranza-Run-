@@ -66,8 +66,8 @@ export class Brawl {
     this.dd = Array.from({ length: ND }, () => ({ t: rand(0, 0.6), dur: 0.6, a: 0, v: 0 }));
   }
   get active() { return this.state !== 'idle'; }
-  start(x, z, yaw) {
-    this.group.position.set(x, 0, z); this.group.rotation.y = yaw;
+  start(x, z, yaw, y = 0) {
+    this.group.position.set(x, y, z); this.group.rotation.y = yaw;
     this.group.visible = true; this.cloud.visible = true; this.dust.visible = true;
     this.state = 'fight'; this.t = 0;
     this.limbs.forEach((L, i) => { L.wait = 0.12 + i * 0.07; L.m.visible = false; });
