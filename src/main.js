@@ -106,6 +106,8 @@ MAT.shadow.visible = false;
 Save.load();
 setLang(Save.data.lang || detectLang());
 const snd = new Sound();
+snd.setMode(Save.data.music || 'mix');
+let runSeq = 0; // numero della corsa: a ogni corsa nuova la base può cambiare
 snd.on = Save.data.audio !== false;
 const missions = new Missions(Save);
 const coins = new Coins(scene);
@@ -309,10 +311,11 @@ function newWorld() {
 }
 let worldFresh = false;
 function refreshMenu() {
-  UI.menuStats(Save.data.best, Save.data.coins, snd.on);
+  UI.menuStats(Save.data.best, Save.data.coins, snd.on, Save.data.music);
 }
 const handlers = {
   play() {
+    runSeq++;
     snd.init(); snd.click();
     const full = state === 'menu';
     menuView = 'main';
@@ -363,6 +366,11 @@ const handlers = {
     player.setHero(h.spec); shadowize(player.group);
     UI.renderShop(HEROES, d, shopUps());
   },
+  // base musicale: trap, drill o alternate
+  music(m) {
+    Save.data.music = m; Save.save(); snd.setMode(m);
+    refreshMenu(); snd.click();
+  },
   // lingua dei dialoghi e dell'interfaccia
   lang(l) {
     Save.data.lang = l; Save.save(); setLang(l);
@@ -398,14 +406,14 @@ function handoff() {
   chase.reset(); chase.startBlend();
   UI.bars(false); UI.skip(false); UI.hud(true);
   UI.toast(t('SCAPPA!'), '#ff6a13', 1.3);
-  snd.startMusic(); snd.setProx(1);
+  snd.newRun(runSeq); snd.startMusic(); snd.setProx(1);
   bubbleWho = 0; bubbleNext = 1.6;
 }
 function sceneFx(k) {
   if (k === 'step') snd.footstep();
   else if (k === 'stomp') { snd.stomp(); snd.bleep(0.06); UI.pow(t('CA**O!!')); }
   else if (k === 'scratch') { snd.stopMusic(); snd.scratch(); }
-  else if (k === 'shout') { snd.startMusic(); snd.setProx(1); snd.pigeons(); bubbleWho = 0; UI.bubble(t('LE MIE TN, INFAME!!'), 0.95); }
+  else if (k === 'shout') { snd.newRun(runSeq); snd.startMusic(); snd.setProx(1); snd.pigeons(); bubbleWho = 0; UI.bubble(t('LE MIE TN, INFAME!!'), 0.95); }
   else if (k === 'oops') UI.bubble(t('Ops… erano tarocche?'), 1.0, 'bubble2');
   else if (k === 'm3') { bubbleWho = 2; UI.bubble(t(chase.voices[2] === 'zebbi' ? 'ZEBBI!! Apriamolo!!' : 'Raga, apriamolo!!'), 0.85); }
 }
@@ -708,6 +716,7 @@ function boot() {
   Save.initRemote(() => {
     snd.setOn(Save.data.audio !== false);
     if (Save.data.lang) setLang(Save.data.lang);
+    snd.setMode(Save.data.music || 'mix');
     player.setHero(heroOf(Save.data.sel).spec); shadowize(player.group);
     missions.ensure();
     if (state === 'menu') refreshMenu();

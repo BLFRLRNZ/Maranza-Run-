@@ -15,6 +15,9 @@ export const UI = {
     on('sAudio', () => h.audio());
     on('langIt', () => h.lang('it'));
     on('langEn', () => h.lang('en'));
+    on('musTrap', () => h.music('trap'));
+    on('musDrill', () => h.music('drill'));
+    on('musMix', () => h.music('mix'));
     on('pAudio', () => h.audio());
     on('pauseBtn', () => h.pause());
     on('resume', () => h.resume());
@@ -108,12 +111,14 @@ export const UI = {
     box.innerHTML = html; box.classList.remove('go'); void box.offsetWidth; box.classList.add('go');
     clearTimeout(this.ft); this.ft = setTimeout(() => { box.innerHTML = ''; box.classList.remove('go'); }, 2000);
   },
-  menuStats(best, coins, audioOn) {
+  menuStats(best, coins, audioOn, music) {
     $('mBest').textContent = nf(best) + ' m';
     $('mCoins').textContent = nf(coins);
     $('pAudio').textContent = t(audioOn ? 'Audio: sì' : 'Audio: no');
     const sa = $('sAudio'); sa.textContent = t(audioOn ? 'Acceso' : 'Spento'); sa.classList.toggle('on', !!audioOn);
     $('langIt').classList.toggle('on', getLang() === 'it'); $('langEn').classList.toggle('on', getLang() === 'en');
+    const mus = music || 'mix';
+    $('musTrap').classList.toggle('on', mus === 'trap'); $('musDrill').classList.toggle('on', mus === 'drill'); $('musMix').classList.toggle('on', mus === 'mix');
   },
   renderShop(heroes, data, ups = []) {
     $('sCoins').textContent = nf(data.coins);

@@ -1,6 +1,20 @@
 // Musica trap e suoni generati con Web Audio: niente file esterni
 const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 const CHORDS = [[57, 60, 64], [53, 57, 60], [50, 53, 57], [52, 56, 59]];
+// ---- base drill: do# minore armonico, stesso tempo della trap, 8 battute ----
+const D_CHORDS = [[61, 64, 68], [57, 61, 64], [54, 57, 61], [56, 60, 63]]; // Do#m  La  Fa#m  Sol#
+const D_ROOT = [37, 33, 30, 32];                                           // 808: Do#2 La1 Fa#1 Sol#1
+// melodia del pianoforte scuro: [passo, nota] per ognuna delle 8 battute (arpeggi con la sensibile Si#)
+const D_MEL = [
+  [[0, 68], [3, 73], [6, 76], [10, 75], [12, 73]],
+  [[0, 76], [3, 73], [6, 69], [10, 68], [12, 69]],
+  [[0, 66], [3, 69], [6, 73], [10, 71], [12, 69]],
+  [[0, 68], [3, 72], [6, 75], [10, 72], [12, 68]],
+  [[0, 68], [3, 73], [6, 76], [10, 75], [12, 73]],
+  [[0, 76], [3, 73], [6, 69], [10, 71], [12, 73]],
+  [[0, 69], [3, 73], [6, 78], [10, 76], [12, 73]],
+  [[0, 72], [3, 75], [6, 80], [10, 78], [12, 75], [14, 72]],
+];
 
 // ---- campioni della batteria, sintetizzati una volta sola all'avvio ----
 const rnd = () => Math.random() * 2 - 1;
@@ -47,6 +61,20 @@ function makeClap(c) {
   for (let i = 0; i < n; i++) { const t = i / sr; d[i] = body[i] + snap[i] * 0.3 + Math.sin(2 * Math.PI * 195 * t) * Math.exp(-t / 0.03) * 0.06; }
   return toBuffer(c, norm(d));
 }
+// rullante della drill: schiocco secco e acuto, con un po' di corpo che cala di tono
+function makeSnare(c) {
+  const sr = c.sampleRate, n = Math.floor(sr * 0.3), d = new Float32Array(n), body = new Float32Array(n);
+  let ph = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    d[i] = rnd() * Math.exp(-t / 0.042);
+    ph += 2 * Math.PI * (180 + 80 * Math.exp(-t / 0.012)) / sr;
+    body[i] = Math.sin(ph) * Math.exp(-t / 0.05);
+  }
+  const crack = biquad(Float32Array.from(d), 'bp', 2700, 0.8, sr), air = biquad(Float32Array.from(d), 'hp', 6500, 0.7, sr);
+  for (let i = 0; i < n; i++) d[i] = crack[i] + air[i] * 0.35 + body[i] * 0.4;
+  return toBuffer(c, norm(d));
+}
 // charleston chiuso alla 808: sei onde quadre stonate tra loro e un filo di fruscio, filtrati in alto
 function makeHat(c) {
   const sr = c.sampleRate, n = Math.floor(sr * 0.08), d = new Float32Array(n);
@@ -75,7 +103,7 @@ function makeIR(c, secs = 1.3) {
 }
 
 export class Sound {
-  constructor() { this.ctx = null; this.on = true; this.playing = false; this.prox = -1; this.lastCoin = 0; }
+  constructor() { this.ctx = null; this.on = true; this.playing = false; this.prox = -1; this.lastCoin = 0; this.mode = 'mix'; this.track = 'trap'; this.loops = 0; this.runId = null; }
   init() {
     if (this.ctx) { this.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -131,7 +159,8 @@ export class Sound {
     this.bass.connect(this.shaper);
     this.shaper.connect(F('highpass', 105, 0.7, F('lowpass', 1700, 0.6, G(0.55, this.mix))));
     // batteria
-    this.kickBuf = makeKick(c); this.clapBuf = makeClap(c); this.hatBuf = makeHat(c);
+    this.kickBuf = makeKick(c); this.clapBuf = makeClap(c); this.hatBuf = makeHat(c); this.snareBuf = makeSnare(c);
+    this.snareBus = G(1, this.mix); this.snareBus.connect(G(0.28, this.verbIn));
     this.kickBus = G(1, this.mix);
     this.clapBus = G(1, this.mix); this.clapBus.connect(G(0.3, this.verbIn));
     this.hatBus = G(1); this.hatBus.connect(this.panner(0.2, this.mix)); this.hatBus.connect(G(0.05, this.verbIn));
@@ -151,6 +180,19 @@ export class Sound {
     if (this.master) this.master.gain.setTargetAtTime(on ? 0.9 : 0, this.ctx.currentTime, 0.05);
   }
   startMusic() { if (!this.ctx) return; if (!this.playing) { this.playing = true; this.nextT = Math.max(this.nextT, this.ctx.currentTime + 0.05); } }
+  // quale base: 'trap', 'drill' o 'mix' (si alternano a ogni corsa e circa ogni minuto)
+  setMode(m) {
+    this.mode = m === 'trap' || m === 'drill' ? m : 'mix';
+    if (this.mode !== 'mix' && this.mode !== this.track) { this.track = this.mode; this.step = 0; this.loops = 0; }
+  }
+  // inizio di una corsa nuova: con 'mix' si cambia base, e si riparte dall'inizio del giro
+  newRun(id) {
+    if (id === this.runId) return;
+    this.runId = id;
+    this.track = this.mode === 'mix' ? (this.track === 'trap' ? 'drill' : 'trap') : this.mode;
+    this.step = 0; this.loops = 0;
+  }
+  loopLen() { return this.track === 'drill' ? 128 : 64; }
   stopMusic() { this.playing = false; }
   // vicinanza dei maranza: 0 lontani (musica ovattata e con più eco), 1 addosso
   setProx(p) {
@@ -167,11 +209,15 @@ export class Sound {
     const dur = 60 / this.bpm / 4;
     if (this.nextT < c.currentTime - 0.2) this.nextT = c.currentTime + 0.02;
     while (this.nextT < c.currentTime + 0.2) {
+      // con 'mix' si passa all'altra base dopo circa un minuto, sempre all'inizio di un giro
+      if (this.step === 0 && this.mode === 'mix' && this.loops >= (this.track === 'drill' ? 4 : 8)) { this.track = this.track === 'trap' ? 'drill' : 'trap'; this.loops = 0; }
       this.playStep(this.step, this.nextT, dur);
-      this.nextT += dur; this.step = (this.step + 1) % 64;
+      this.nextT += dur; this.step = (this.step + 1) % this.loopLen();
+      if (this.step === 0) this.loops++;
     }
   }
-  playStep(st, t, dur) {
+  playStep(st, t, dur) { if (this.track === 'drill') this.playDrill(st, t, dur); else this.playTrap(st, t, dur); }
+  playTrap(st, t, dur) {
     const bar = Math.floor(st / 16), s = st % 16, ch = CHORDS[bar];
     if (s === 0 || s === 7 || s === 10 || (bar === 3 && s === 14)) this.b808(t, midi(ch[0] - 24), s === 0 ? 0.95 : 0.7);
     if (s === 0 || s === 10) this.kick(t);
@@ -185,6 +231,27 @@ export class Sound {
     }
     // il pad segue l'accordo di ogni battuta
     if (s === 0) this.pad(t, ch, dur * 16);
+  }
+  playDrill(st, t, dur) {
+    const bar = Math.floor(st / 16), s = st % 16, ci = bar % 4, root = midi(D_ROOT[ci]);
+    // 808 sul ritmo 3-3-4-2 e, a fine battuta, la scivolata in su (di quinta nelle battute pari, d'ottava nelle dispari)
+    if (s === 0 || s === 3 || s === 6 || s === 10) this.d808(t, root, s === 0 ? 0.42 : 0.35, (s === 6 ? 4 : s === 10 ? 2 : 3) * dur);
+    if (s === 12) this.d808(t, root * Math.pow(2, (bar % 2 ? 12 : 7) / 12), 0.35, 4 * dur, true);
+    // cassa insieme ai primi colpi di 808
+    if (s === 0 || (s === 6 && bar % 2 === 0)) this.kick(t);
+    // rullante sul terzo tempo; a fine frase quello in ritardo, tipico della drill, e un colpetto fantasma
+    if (s === 8) this.snare(t, 0.62);
+    if ((bar === 3 || bar === 7) && s === 14) this.snare(t, 0.5);
+    if ((bar === 1 || bar === 5) && s === 11) this.snare(t, 0.2);
+    // charleston "saltellanti" (3-3-2-2-2-2-2) con una terzina a fine battuta in quelle dispari
+    const odd = bar % 2 === 1;
+    if (odd && s === 12) { for (let k = 0; k < 3; k++) this.hat(t + (k * dur * 2) / 3, 0.23 + 0.06 * k, 1.08); }
+    else if (odd && s === 13) { /* coperto dalla terzina */ }
+    else if (s === 0 || s === 3 || s === 6 || s === 8 || s === 10 || s === 12 || s === 14) this.hat(t, s === 0 || s === 8 ? 0.38 : 0.28, 1.08);
+    else if (Math.random() < 0.12) this.hat(t, 0.13, 1.08);
+    // pianoforte scuro e coro
+    for (const [ms, n] of D_MEL[bar]) if (ms === s) this.keys(t, midi(n), 0.12);
+    if (s === 0) this.choir(t, D_CHORDS[ci], dur * 16);
   }
   env(g, t, a, peak, dec) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec); }
   // campione già pronto (cassa, clap, charleston)
@@ -215,7 +282,51 @@ export class Sound {
     src.start(t, Math.random() * 0.5); src.stop(t + dec + 0.05);
   }
   clap(t) { this.one(this.clapBuf, t, 0.55, this.clapBus); }
-  hat(t, v) { this.one(this.hatBuf, t, v * 0.62, this.hatBus, 0.97 + Math.random() * 0.06); }
+  hat(t, v, rate = 1) { this.one(this.hatBuf, t, v * 0.62, this.hatBus, rate * (0.97 + Math.random() * 0.06)); }
+  snare(t, v) { this.one(this.snareBuf, t, v, this.snareBus); }
+  // 808 della drill: note lunghe che possono scivolare (glide) verso la nota dopo senza ripartire
+  d808(t, f, v, len, glide) {
+    const c = this.ctx, L = this.dLast;
+    if (glide && L && L.end > t - 0.03) {
+      L.o.frequency.cancelScheduledValues(t); L.o.frequency.setValueAtTime(L.f, t); L.o.frequency.exponentialRampToValueAtTime(f, t + 0.09);
+      L.g.gain.cancelScheduledValues(t); L.g.gain.setValueAtTime(L.v * 0.7, t);
+      L.g.gain.exponentialRampToValueAtTime(L.v * 0.55, t + len - 0.03); L.g.gain.exponentialRampToValueAtTime(0.0001, t + len + 0.12);
+      L.f = f; L.end = t + len;
+      return;
+    }
+    const o = c.createOscillator(), g = c.createGain(), ch = c.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(f * 2, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.045);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(v * 0.65, t + len - 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + len + 0.12);
+    if (this.last808) { const p = this.last808.gain; p.setValueAtTime(1, t - 0.008); p.linearRampToValueAtTime(0, t + 0.004); }
+    this.last808 = ch; this.dLast = { o, g, f, v, end: t + len };
+    o.connect(g); g.connect(ch); ch.connect(this.bass); o.start(t); o.stop(t + len + 2.5);
+  }
+  // pianoforte scuro della drill: triangoli appena scordati e un'armonica che si spegne presto; il filtro si chiude dopo il colpo
+  keys(t, f, v) {
+    const c = this.ctx, out = c.createGain(), lp = c.createBiquadFilter();
+    lp.type = 'lowpass'; lp.Q.value = 0.5;
+    lp.frequency.setValueAtTime(4200, t); lp.frequency.setTargetAtTime(1300, t + 0.01, 0.18);
+    out.gain.value = v; lp.connect(out); out.connect(this.bellBus);
+    for (const [type, m, a, tau, det] of [['triangle', 1, 0.7, 0.35, -5], ['triangle', 1, 0.7, 0.35, 5], ['sine', 2, 0.3, 0.16, 0]]) {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = type; o.frequency.value = f * m; o.detune.value = det;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + 0.004); g.gain.setTargetAtTime(0, t + 0.004, tau);
+      o.connect(g); g.connect(lp); o.start(t); o.stop(t + 0.01 + tau * 7);
+    }
+  }
+  // coro cupo: seghe scordate, un'ottava sotto, filtrate come una "o" cantata; entra piano e si apre in stereo
+  choir(t, ch, len) {
+    const c = this.ctx, g = c.createGain(), f1 = c.createBiquadFilter(), f2 = c.createBiquadFilter(), end = t + len + 0.4;
+    f1.type = f2.type = 'bandpass'; f1.frequency.value = 480; f1.Q.value = 3.5; f2.frequency.value = 900; f2.Q.value = 5;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.12, t + 0.5); g.gain.linearRampToValueAtTime(0.09, t + len); g.gain.linearRampToValueAtTime(0.0001, end);
+    f1.connect(g); f2.connect(g); g.connect(this.padBus);
+    const L = this.panner(-0.5, f1), R = this.panner(0.5, f1); L.connect(f2); R.connect(f2);
+    for (const n of ch) for (const [side, dt] of [[L, -9], [R, 9]]) {
+      const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = midi(n - 12); o.detune.value = dt + (Math.random() - 0.5) * 6;
+      o.connect(side); o.start(t); o.stop(end + 0.05);
+    }
+  }
   // campanella: le parziali acute si spengono prima, la fondamentale è doppia e appena scordata (effetto coro)
   bell(t, f, v) {
     const c = this.ctx, out = c.createGain(); out.gain.value = v * 1.6; out.connect(this.bellBus);

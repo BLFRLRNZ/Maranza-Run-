@@ -26,6 +26,8 @@ const EN = {
   'Sto costruendo Milano…': 'Building Milan…',
   'Audio': 'Audio',
   'Lingua': 'Language',
+  'Base': 'Music',
+  'Alterna': 'Mix',
   'Acceso': 'On',
   'Spento': 'Off',
   'Audio: sì': 'Audio: on',
