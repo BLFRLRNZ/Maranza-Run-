@@ -1,0 +1,78 @@
+# Maranza Run
+
+Corsa infinita in 3D per le strade di Milano, nello stile di Temple Run.
+In piazza del Duomo pesti per sbaglio le TN nuove a un maranza: lui e i suoi amici si agitano e da lì parte l'inseguimento.
+
+![La scenetta iniziale](docs/scena.png)
+
+## Come si gioca
+
+| Comando | Telefono | Tastiera |
+| --- | --- | --- |
+| Cambiare corsia | scorri ← → | frecce ← → oppure A / D |
+| Girare all'incrocio | scorri verso la strada libera | frecce ← → |
+| Saltare | scorri ↑ | freccia ↑, W o spazio |
+| Scivolare | scorri ↓ | freccia ↓ o S |
+| Pausa | tasto in alto a destra | Esc o P |
+
+- Se inciampi, i maranza ti arrivano addosso e la loro musica trap si sente più forte. Se inciampi di nuovo mentre sono vicini, ti prendono.
+- Se passi accanto a un tiktoker senza toccarlo diventi virale: per qualche secondo le monete valgono doppio.
+- Bonus: monopattino (turbo, salta gli ostacoli e gira da solo), panettone (scudo), abbonamento (calamita per le monete).
+- Con le monete si sbloccano il Rider, lo Studente, il Bauscia e la Sciura. Ci sono missioni e record.
+
+## Le zone di Milano
+
+Le zone si alternano mentre corri:
+
+- **Centro e Duomo**: pavé, tram arancioni sui binari, Galleria Vittorio Emanuele, Castello Sforzesco.
+- **Navigli**: canale, ringhiere, dehors e conche da saltare, al tramonto.
+- **Metro M1**: corridoi piastrellati, saracinesche da superare in scivolata, viaggiatori con il trolley.
+- **Porta Nuova**: grattacieli di vetro, Bosco Verticale, torre UniCredit, torre storta di CityLife.
+
+![Galleria](docs/galleria.png)
+
+## Giocare dal telefono
+
+Il gioco è un'unica pagina `index.html`, pubblicata con GitHub Pages.
+Dal telefono apri il link del sito e scegli **Aggiungi a schermata Home**: si installa come un'app e funziona anche senza connessione dopo la prima apertura.
+
+Per attivare il sito (una volta sola): **Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `main`, cartella `/ (root)` → Save**.
+Dopo un paio di minuti il gioco è su `https://blfrlrnz.github.io/Maranza-Run-/`.
+
+## Come è fatto
+
+Tutto è generato nel codice, senza immagini o modelli esterni: palazzi, monumenti, personaggi, texture delle facciate e delle insegne, musica ed effetti sonori.
+
+- [Three.js](https://threejs.org) per la grafica 3D, [esbuild](https://esbuild.github.io) per creare il file unico.
+- Il percorso è fatto di tratti dritti uniti da incroci (a destra, a sinistra o a T) generati all'infinito, con un controllo che evita che le strade si sovrappongano.
+- I salvataggi restano sul dispositivo; nella versione pubblicata su Claude si sincronizzano anche con il profilo.
+
+| File | Contenuto |
+| --- | --- |
+| `src/main.js` | avvio, ciclo di gioco, telecamera, stati (menu, scenetta, corsa, fine) |
+| `src/intro.js` | la scenetta iniziale del pestone |
+| `src/track.js` | generazione infinita del percorso e delle zone |
+| `src/city.js` | palazzi, marciapiedi, lampioni, canale, metro, incroci |
+| `src/landmarks.js` | Duomo, Galleria, Castello, Bosco Verticale, UniCredit, CityLife, piazza del Duomo |
+| `src/obstacles.js` | ostacoli e righe di ostacoli per zona |
+| `src/characters.js` | personaggi, pose e animazioni, piccioni |
+| `src/player.js`, `src/chase.js` | il giocatore e i maranza che lo inseguono |
+| `src/pickups.js` | monete e bonus |
+| `src/textures.js`, `src/materials.js` | texture disegnate su canvas e materiali |
+| `src/audio.js` | base trap e suoni generati con Web Audio |
+| `src/ui.js`, `index.template.html` | interfaccia e grafica dei menu |
+| `src/missions.js`, `src/save.js` | missioni e salvataggi |
+
+## Modificare il gioco
+
+```bash
+npm install
+npm run build
+```
+
+`npm run build` crea:
+
+- `index.html` e `sw.js` nella cartella principale: la versione installabile per GitHub Pages;
+- `dist/index.html`: la versione per la pagina pubblicata su Claude.
+
+![Navigli](docs/navigli.png)

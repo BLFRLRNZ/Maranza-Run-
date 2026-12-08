@@ -1,0 +1,14 @@
+{
+  "name": "maranza-run",
+  "version": "1.1.0",
+  "description": "Corsa infinita in 3D per le strade di Milano, in stile Temple Run.",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --dev"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "three": "0.187.0"
+  }
+}

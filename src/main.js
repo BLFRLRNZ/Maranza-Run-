@@ -1,0 +1,510 @@
+import * as THREE from 'three';
+import { initPrims } from './geo.js';
+import { initTextures, setAniso, TEX } from './textures.js';
+import { initMaterials, MAT } from './materials.js';
+import { initPools, HEROES, flyPigeon } from './characters.js';
+import { Track } from './track.js';
+import { Coins, POWER } from './pickups.js';
+import { Player } from './player.js';
+import { Chase } from './chase.js';
+import { Sound } from './audio.js';
+import { Save } from './save.js';
+import { Missions } from './missions.js';
+import { ZONES, FOG_EVENT } from './zones.js';
+import { FWD, LANE_W, THREAT_TIME, CHASE_FAR, CHASE_NEAR } from './config.js';
+import { clamp, lerp, lerpAngle, pick } from './util.js';
+import { UI } from './ui.js';
+import { Intro, STOMP_S } from './intro.js';
+
+// ---------- Avvio del motore grafico ----------
+const canvas = document.getElementById('c');
+const DPR_MAX = Math.min(window.devicePixelRatio || 1, 2);
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: DPR_MAX < 1.5, powerPreference: 'high-performance' });
+} catch (e) {
+  document.getElementById('loading').textContent = 'Questo dispositivo non riesce a mostrare la grafica 3D (WebGL non disponibile).';
+  throw e;
+}
+let dpr = Math.min(DPR_MAX, 1.75);
+renderer.setPixelRatio(dpr);
+setAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 1500);
+
+initPrims(); initTextures(); initMaterials(); initPools();
+
+// cielo
+const skyMat = new THREE.ShaderMaterial({
+  uniforms: { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(-0.5, 0.42, 0.35).normalize() }, sunCol: { value: new THREE.Color(0xfff0d0) }, sunK: { value: 1 } },
+  vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'uniform vec3 top; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 sunCol; uniform float sunK; varying vec3 vP; void main(){ float h = clamp(vP.y, 0.0, 1.0); vec3 c = mix(hor, top, pow(h, 0.5)); float s = max(dot(normalize(vP), sunDir), 0.0); c += sunCol * (pow(s, 90.0) * 0.9 + pow(s, 7.0) * 0.12) * sunK; gl_FragColor = vec4(c, 1.0);\n#include <colorspace_fragment>\n}',
+  side: THREE.BackSide, depthWrite: false,
+});
+const sky = new THREE.Mesh(new THREE.SphereGeometry(1100, 24, 12), skyMat);
+sky.renderOrder = -2; sky.frustumCulled = false;
+scene.add(sky);
+const skylineGeo = new THREE.CylinderGeometry(720, 720, 200, 48, 1, true);
+{ const uv = skylineGeo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 3); }
+const skyline = new THREE.Mesh(skylineGeo, MAT.skyline);
+skyline.renderOrder = -1; skyline.frustumCulled = false;
+scene.add(skyline);
+scene.fog = new THREE.Fog(0xdcd4c7, 40, 195);
+const hemi = new THREE.HemisphereLight(0xfff4e4, 0x7a6c5e, 2.1);
+const sun = new THREE.DirectionalLight(0xffecd0, 2.3);
+sun.position.set(-0.5, 1, 0.35);
+scene.add(hemi, sun);
+
+// ---------- Mondo ----------
+Save.load();
+const snd = new Sound();
+snd.on = Save.data.audio !== false;
+const missions = new Missions(Save);
+const coins = new Coins(scene);
+const track = new Track(scene, coins);
+const player = new Player(scene);
+const chase = new Chase(scene);
+const intro = new Intro({ player, chase });
+const heroOf = (id) => HEROES.find((h) => h.id === id) || HEROES[0];
+player.setHero(heroOf(Save.data.sel).spec);
+
+const env = { top: new THREE.Color(), hor: new THREE.Color(), fog: new THREE.Color(), hs: new THREE.Color(), hg: new THREE.Color(), sun: new THREE.Color(), near: 40, far: 195, hemi: 2, sunI: 2, metro: 0 };
+const _c = new THREE.Color();
+let envZone = 'centro';
+let fogEvent = 0;
+function stepEnv(dt, instant) {
+  const z = ZONES[envZone].env;
+  const k = instant ? 1 : 1 - Math.exp(-dt * 1.7);
+  const L = (c, hex) => c.lerp(_c.set(hex), k);
+  L(env.top, z.top); L(env.hor, z.hor); L(env.hs, z.hemiSky); L(env.hg, z.hemiGround); L(env.sun, z.sun);
+  const fe = fogEvent > 0;
+  L(env.fog, fe ? FOG_EVENT.fog : z.fog);
+  env.near = lerp(env.near, fe ? FOG_EVENT.near : z.near, k);
+  env.far = lerp(env.far, fe ? FOG_EVENT.far : z.far, k);
+  env.hemi = lerp(env.hemi, z.hemi, k); env.sunI = lerp(env.sunI, z.sunI, k);
+  env.metro = lerp(env.metro, envZone === 'metro' ? 1 : 0, k);
+  skyMat.uniforms.top.value.copy(env.top).lerp(env.fog, fe ? 0.85 : 0);
+  skyMat.uniforms.hor.value.copy(env.hor).lerp(env.fog, fe ? 0.95 : 0.25);
+  skyMat.uniforms.sunK.value = 1 - env.metro;
+  scene.fog.color.copy(env.fog); scene.fog.near = env.near; scene.fog.far = env.far;
+  hemi.color.copy(env.hs); hemi.groundColor.copy(env.hg); hemi.intensity = env.hemi;
+  sun.color.copy(env.sun); sun.intensity = env.sunI;
+  MAT.skyline.color.copy(env.hor).multiplyScalar(0.78).lerp(env.top, 0.15);
+  MAT.skyline.opacity = (1 - env.metro) * (fe ? 0.1 : 0.7);
+}
+
+// ---------- Stato della partita ----------
+let state = 'loading';
+let T = 0, camBlend = 1, deathT = 0, deathKind = null, blendSrc = null, bubbleWho = 0;
+let runCoins = 0, viral = 0, doneThisRun = [], lastZone = null, quip = '';
+let shakeAmt = 0, bubbleNext = 0, tutT = 0;
+const DEATH = {
+  presi: 'Ti hanno preso!', muro: 'Hai sbattuto contro un palazzo!', scavo: 'Sei finito nello scavo!', conca: 'Sei finito nel Naviglio!',
+  tram: 'Hai preso in pieno il tram!', cantiere: 'Ti sei schiantato nel cantiere!', ponteggio: 'Hai preso il ponteggio in testa!',
+  saracinesca: 'Hai preso la saracinesca in testa!', lavori: 'Hai sbattuto contro i lavori!',
+};
+const QUIPS = ['«Fra, le mie TN!»', '«Bro, adesso le pulisci tu.»', '«Ti abbiamo preso, fra!»', '«Le TN non si toccano.»', '«Fra, erano nuove!»'];
+const CHASE_LINES = ['Fra, fermati!', 'Le mie TN!!', 'Vieni qua!', 'Bro, ti prendo!', 'Fermo lì, fra!', 'Erano nuove!!'];
+
+function stat(name, n = 1) {
+  const done = missions.bump(name, n);
+  for (const m of done) { doneThisRun.push(m); UI.toast('Missione: +' + m.reward + ' monete', '#19c3b0', 2.2); }
+}
+function setRunStat(name, v) {
+  const done = missions.setRun(name, v);
+  for (const m of done) { doneThisRun.push(m); UI.toast('Missione: +' + m.reward + ' monete', '#19c3b0', 2.2); }
+}
+function tut(key, text, dur) {
+  const t = Save.data.tut || (Save.data.tut = {});
+  if (t[key]) return;
+  t[key] = true;
+  if (text) UI.hint(text, dur);
+}
+
+const game = {
+  track,
+  ev(type, data) {
+    switch (type) {
+      case 'jump': snd.jump(); stat('jumps'); break;
+      case 'slide': snd.slide(); stat('slides'); break;
+      case 'lane': snd.lane(); break;
+      case 'turn': snd.turn(); stat('turnsRun'); break;
+      case 'stumble':
+        snd.stumble(); shakeAmt = 0.35; bubbleNext = 0;
+        if (data && (data.kind === 'tiktok' || data.kind === 'balletto')) UI.toast('«Ehi! Il mio video!»', '#ff4fa0', 1.4);
+        break;
+      case 'shield': snd.shield(); UI.toast('Il panettone ti ha salvato!', '#f2b23a', 1.8); stat('shields'); break;
+      case 'smash': snd.smash(); break;
+      case 'feathers': UI.feathers(); snd.pigeons(); break;
+      default: break;
+    }
+  },
+  onEnterSeg(seg) {
+    if (seg.zone !== lastZone) {
+      lastZone = seg.zone; envZone = seg.zone;
+      UI.toast(ZONES[seg.zone].label.toUpperCase(), '#19c3b0', 1.8);
+      if (seg.zone !== 'centro') setRunStat(seg.zone, 1);
+    }
+    if (seg.variant === 'galleria') UI.toast('GALLERIA VITTORIO EMANUELE', '#f2b23a', 1.8);
+    if (seg.fog) { fogEvent = 8; setTimeout(() => { if (state === 'run') UI.toast('NEBBIA!', '#9fb0c4', 1.5); }, 400); }
+  },
+  onDeath(kind) {
+    state = 'dying'; deathT = 0; deathKind = kind;
+    chase.closing = true;
+    if (kind === 'conca') snd.splash(); else if (kind === 'presi') snd.caught(); else snd.crash();
+    shakeAmt = kind === 'presi' ? 0.2 : 0.6;
+    quip = pick(QUIPS);
+    bubbleWho = 0;
+    UI.bubble(quip.replace(/[«»]/g, ''), 2.2);
+  },
+};
+
+// ---------- Comandi ----------
+function act(a) {
+  if (state !== 'run' || camBlend < 0.35) return;
+  player.act(a, game);
+}
+const app = document.getElementById('app');
+let sw = null;
+app.addEventListener('pointerdown', (e) => {
+  snd.init();
+  if (e.target.closest('button, .sheet, .card')) return;
+  sw = { x: e.clientX, y: e.clientY, done: false, id: e.pointerId };
+});
+app.addEventListener('pointermove', (e) => {
+  if (!sw || sw.done || e.pointerId !== sw.id) return;
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+  const th = Math.max(16, Math.min(innerWidth, innerHeight) * 0.04);
+  if (dx * dx + dy * dy > th * th) {
+    sw.done = true;
+    act(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+  }
+});
+const endSwipe = () => { sw = null; };
+app.addEventListener('pointerup', endSwipe);
+app.addEventListener('pointercancel', endSwipe);
+window.addEventListener('keydown', (e) => {
+  const k = e.key;
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(k)) e.preventDefault();
+  if (e.repeat) return;
+  snd.init();
+  if (k === 'ArrowLeft' || k === 'a' || k === 'A') act('left');
+  else if (k === 'ArrowRight' || k === 'd' || k === 'D') act('right');
+  else if (k === 'ArrowUp' || k === 'w' || k === 'W' || k === ' ' || k === 'Enter') { if (state === 'run') act('up'); else if (state === 'scene') handlers.skip(); else if (state === 'menu' || state === 'over') handlers.play(); }
+  else if (k === 'ArrowDown' || k === 's' || k === 'S') act('down');
+  else if (k === 'Escape' || k === 'p' || k === 'P') { if (state === 'run') handlers.pause(); else if (state === 'pause') handlers.resume(); }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'run') handlers.pause(); });
+
+// ---------- Flusso di gioco ----------
+function newWorld() {
+  coins.clear();
+  const root = track.reset();
+  player.reset(root);
+  chase.build();
+  chase.reset();
+  intro.seg0 = root;
+  intro.setup();
+  track.ensure(root, 0, 6);
+  lastZone = 'centro'; envZone = 'centro'; fogEvent = 0;
+  stepEnv(0, true);
+}
+let worldFresh = false;
+function refreshMenu() {
+  UI.menuStats(Save.data.best, Save.data.coins, snd.on);
+}
+const handlers = {
+  play() {
+    snd.init(); snd.click();
+    const full = state === 'menu';
+    menuView = 'main';
+    if (!worldFresh) newWorld();
+    worldFresh = false;
+    UI.show(null); UI.hud(false); UI.resetHUD(); UI.bars(true); UI.skip(true);
+    state = 'scene'; camBlend = 1; blendSrc = null;
+    runCoins = 0; viral = 0; doneThisRun = []; bubbleNext = 2.5; tutT = 0;
+    missions.startRun();
+    player.locked = true;
+    snd.startMusic(); snd.setProx(0);
+    intro.start(full);
+  },
+  skip() { if (state === 'scene') intro.skip(); },
+  open(name) {
+    snd.init(); snd.click();
+    if (name === 'shop') UI.renderShop(HEROES, Save.data);
+    if (name === 'missions') UI.renderMissions(missions.active, (m) => missions.progress(m), Save.data.missions.done || 0);
+    if (name === 'menu') refreshMenu();
+    menuView = name === 'shop' ? 'shop' : 'main';
+    UI.show(name);
+  },
+  audio() {
+    snd.init();
+    snd.setOn(!snd.on); Save.data.audio = snd.on; Save.save();
+    refreshMenu(); snd.click();
+  },
+  pause() {
+    if (state !== 'run') return;
+    state = 'pause'; snd.stopMusic(); UI.show('pause');
+  },
+  resume() { if (state !== 'pause') return; state = 'run'; snd.startMusic(); UI.show(null); last = performance.now(); },
+  menu() {
+    snd.click();
+    if (state === 'pause') endRun(true);
+    newWorld(); worldFresh = true;
+    state = 'menu'; UI.hud(false); refreshMenu(); UI.show('menu');
+    snd.startMusic(); snd.setProx(0);
+  },
+  hero(id) {
+    const h = heroOf(id), d = Save.data;
+    if (!d.owned.includes(id)) {
+      if (d.coins < h.price) return;
+      d.coins -= h.price; d.owned.push(id); snd.power();
+    } else snd.click();
+    d.sel = id; Save.save();
+    player.setHero(h.spec);
+    UI.renderShop(HEROES, d);
+  },
+};
+UI.init(handlers);
+if (location.hash === '#debug') window.__mr = { get state() { return state; }, player, track, chase, handlers, coins, get runCoins() { return runCoins; }, renderer, Save, intro };
+
+// fine della scenetta: parte la corsa
+function handoff() {
+  intro.active = false; intro.finish();
+  blendSrc = { ...intro.cam };
+  state = 'run'; camBlend = 0;
+  player.beginRun(STOMP_S);
+  player.locked = true;
+  chase.reset(); chase.startBlend();
+  UI.bars(false); UI.skip(false); UI.hud(true);
+  UI.toast('SCAPPA!', '#ff6a13', 1.3);
+  snd.startMusic(); snd.setProx(1);
+  bubbleWho = 0; bubbleNext = 1.6;
+}
+function sceneFx(k) {
+  if (k === 'step') snd.footstep();
+  else if (k === 'stomp') { snd.squish(); UI.pow('SQUISH!'); }
+  else if (k === 'scratch') { snd.stopMusic(); snd.scratch(); }
+  else if (k === 'shout') { snd.startMusic(); snd.setProx(1); snd.pigeons(); bubbleWho = 0; UI.bubble('FRA… LE MIE TN!!', 0.9); }
+  else if (k === 'oops') UI.bubble('Ops… scusa?', 1.0, 'bubble2');
+  else if (k === 'm3') { bubbleWho = 2; UI.bubble('Erano nuove!!', 0.85); }
+}
+function endRun(quit = false) {
+  const d = Save.data;
+  const dist = Math.floor(player.dist);
+  const record = dist > d.best && !quit;
+  d.best = Math.max(d.best, quit ? d.best : dist);
+  d.coins += runCoins; d.runs = (d.runs || 0) + 1;
+  Save.save();
+  snd.setProx(0.25);
+  if (!quit) UI.over({ reason: DEATH[deathKind] || 'Fine corsa!', quip, dist, coins: runCoins, best: d.best, record, missions: doneThisRun });
+}
+
+// ---------- Telecamera ----------
+const camS = { yaw: 0, fov: 65, px: 0, py: 3, pz: 0, lx: 0, ly: 1, lz: -5 };
+const camT = { px: 0, py: 0, pz: 0, lx: 0, ly: 0, lz: 0, fov: 65 };
+function camParams() {
+  const a = clamp(camera.aspect, 0.45, 1.6), k = (a - 0.45) / (1.6 - 0.45);
+  return { back: lerp(6.9, 6.2, k), up: lerp(4.2, 3.15, k), ahead: lerp(7, 9, k), lookUp: lerp(0.7, 1.45, k), fov: lerp(76, 60, k) };
+}
+function runCam(dt, o) {
+  const P = camParams();
+  camS.yaw = lerpAngle(camS.yaw, player.yaw, 1 - Math.exp(-dt * 7.5));
+  const fx = -Math.sin(camS.yaw), fz = -Math.cos(camS.yaw);
+  const r = FWD[(player.seg.dir + 1) & 3];
+  const ax = player.wx - r[0] * player.x * 0.3, az = player.wz - r[1] * player.x * 0.3;
+  const py = Math.max(-0.5, player.y);
+  o.px = ax - fx * P.back; o.pz = az - fz * P.back; o.py = P.up + py * 0.5;
+  o.lx = ax + fx * P.ahead; o.lz = az + fz * P.ahead; o.ly = P.lookUp + py * 0.35;
+  o.fov = P.fov + (player.turbo > 0 ? 9 : 0);
+}
+let menuView = 'main';
+function shopCam(t, o) {
+  const yaw = player.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  const port = camera.aspect < 0.8;
+  const side = 0.9 + Math.sin(t * 0.4) * 0.5;
+  const d = port ? 4.3 : 3.6;
+  o.px = player.wx + fx * d + rx * side; o.pz = player.wz + fz * d + rz * side; o.py = port ? 1.25 : 1.35;
+  if (port) { o.lx = player.wx; o.lz = player.wz; o.ly = -0.7; o.fov = 70; }
+  else { o.lx = player.wx - rx * 1.6; o.lz = player.wz - rz * 1.6; o.ly = 1.0; o.fov = 50; }
+}
+function caughtCam(o) {
+  const yaw = player.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  o.px = player.wx + fx * 4.4 + rx * 1.8; o.pz = player.wz + fz * 4.4 + rz * 1.8; o.py = 2.1;
+  o.lx = player.wx - fx * 1.5; o.lz = player.wz - fz * 1.5; o.ly = 1.1;
+  o.fov = camera.aspect < 0.8 ? 70 : 58;
+}
+const tmpA = { px: 0, py: 0, pz: 0, lx: 0, ly: 0, lz: 0, fov: 65 }, tmpB = { ...tmpA };
+const ease = (x) => x * x * (3 - 2 * x);
+function updateCamera(dt) {
+  if (state === 'menu' || state === 'loading') { if (menuView === 'shop') shopCam(T, camT); else Object.assign(camT, intro.cam); }
+  else if (state === 'scene') Object.assign(camT, intro.cam);
+  else if (state === 'run' || state === 'pause') {
+    runCam(state === 'pause' ? 0 : dt, tmpA);
+    if (camBlend < 1 && blendSrc) { const k = ease(camBlend); for (const key in camT) camT[key] = lerp(blendSrc[key], tmpA[key], k); }
+    else Object.assign(camT, tmpA);
+  } else if (state === 'dying' || state === 'over') {
+    if (deathKind === 'presi' || deathT > 0.9) { caughtCam(tmpA); const k = clamp((deathT - (deathKind === 'presi' ? 0 : 0.9)) / 1.0, 0, 1); runCam(0, tmpB); const e = ease(k); for (const key in camT) camT[key] = lerp(tmpB[key], tmpA[key], e); }
+    else runCam(0, camT);
+  }
+  const k = state === 'menu' ? 1 - Math.exp(-dt * 3) : 1;
+  for (const key of ['px', 'py', 'pz', 'lx', 'ly', 'lz']) camS[key] = k === 1 ? camT[key] : lerp(camS[key], camT[key], k);
+  camS.fov = lerp(camS.fov, camT.fov, 1 - Math.exp(-dt * 5));
+  let sx = 0, sy = 0;
+  if (shakeAmt > 0) { sx = (Math.random() - 0.5) * shakeAmt; sy = (Math.random() - 0.5) * shakeAmt; shakeAmt = Math.max(0, shakeAmt - dt * 1.2); }
+  camera.position.set(camS.px + sx, camS.py + sy, camS.pz);
+  camera.lookAt(camS.lx, camS.ly, camS.lz);
+  if (Math.abs(camera.fov - camS.fov) > 0.01) { camera.fov = camS.fov; camera.updateProjectionMatrix(); }
+  sky.position.copy(camera.position);
+  skyline.position.set(camera.position.x, 94, camera.position.z);
+}
+
+// ---------- Ciclo principale ----------
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+let last = performance.now();
+let perfAcc = 0, perfN = 0, perfT = 0;
+const _v = new THREE.Vector3();
+const trackEvents = [];
+function frame(now) {
+  requestAnimationFrame(frame);
+  let dt = (now - last) / 1000; last = now;
+  if (dt > 0.1) dt = 0.1;
+  if (state === 'pause') { updateCamera(0); renderer.render(scene, camera); return; }
+  T += dt;
+  TEX.water.offset.set(T * 0.03, T * 0.06);
+  const port = camera.aspect < 0.8;
+  if (state === 'menu' || state === 'loading') {
+    intro.idle(T, port);
+    trackEvents.length = 0;
+    track.update(dt, T, player, trackEvents);
+  } else if (state === 'scene') {
+    const done = intro.update(dt, T, port, sceneFx);
+    trackEvents.length = 0;
+    track.update(dt, T, player, trackEvents);
+    if (done) handoff();
+  }
+  if (state === 'run' || state === 'dying') {
+    if (state === 'run') {
+      camBlend = Math.min(1, camBlend + dt / 1.1);
+      if (camBlend > 0.35) player.locked = false;
+    }
+    player.update(dt, game);
+    player.visual(dt, T);
+    chase.update(dt, T, player, player.speed);
+    trackEvents.length = 0;
+    track.ensure(player.seg, player.s, 1);
+    track.update(dt, T, player, trackEvents);
+    for (const e of trackEvents) {
+      if (e.type === 'tram' && state === 'run') { snd.tram(); UI.toast('TRAM IN ARRIVO!', '#ee7d22', 1.4); }
+      if (e.type === 'pigeons') { snd.pigeons(); stat('pigeons'); }
+    }
+    if (state === 'run') runLogic(dt);
+    else {
+      deathT += dt;
+      if (deathT > 2.1 && state === 'dying') { state = 'over'; UI.hud(false); endRun(); }
+    }
+  } else if (state === 'over') {
+    player.visual(dt, T); chase.update(dt, T, player, 0); deathT += dt;
+  }
+  // monete
+  const got = coins.update(T, dt, player, state === 'run' && player.magnet > 0);
+  if (got && state === 'run') { const n = got * (viral > 0 ? 2 : 1); runCoins += n; snd.coin(); stat('coinsRun', n); stat('coins', n); }
+  stepEnv(dt, false);
+  updateCamera(dt);
+  // fumetto sopra il capo dei maranza
+  chase.headPos(_v, bubbleWho); _v.project(camera);
+  UI.bubbleAt((_v.x * 0.5 + 0.5) * innerWidth, (-_v.y * 0.5 + 0.5) * innerHeight, _v.z < 1 && Math.abs(_v.x) < 1.2);
+  player.rig.head.getWorldPosition(_v); _v.y += 0.38; _v.project(camera);
+  UI.bubbleAt((_v.x * 0.5 + 0.5) * innerWidth, (-_v.y * 0.5 + 0.5) * innerHeight, _v.z < 1 && Math.abs(_v.x) < 1.2, 'bubble2');
+  renderer.render(scene, camera);
+  if (state === 'run') adaptQuality(dt);
+}
+function runLogic(dt) {
+  if (fogEvent > 0) fogEvent = Math.max(0, fogEvent - dt);
+  if (viral > 0) viral = Math.max(0, viral - dt);
+  const seg = player.seg;
+  for (const ob of seg.obs) {
+    if (ob.photo && !ob.photoDone && player.prevS < ob.s && player.s >= ob.s) {
+      ob.photoDone = true;
+      if (!ob.hit && Math.abs(Math.round(player.x / LANE_W) - ob.lane) === 1) { viral = POWER.virale.dur; snd.viral(); UI.toast('SEI VIRALE! MONETE ×2', '#ff4fa0', 1.8); stat('virals'); }
+    }
+    if (ob.kind === 'tram' && !ob.passed && !ob.hit && ob.s + 13 < player.s) { ob.passed = true; stat('trams'); }
+    if (ob.gap && !ob.passed && player.s > ob.boxes[0].s1) { ob.passed = true; stat('gaps'); }
+  }
+  for (const p of seg.powerups) {
+    if (!p.taken && Math.abs(p.s - player.s) < 1.25 && Math.abs(p.x - player.x) < 1.25 && player.y < 2.4) {
+      p.taken = true; p.mesh.visible = false; snd.power();
+      if (p.type === 'turbo') { player.turbo = POWER.turbo.dur; stat('turbos'); }
+      if (p.type === 'scudo') player.shieldT = POWER.scudo.dur;
+      if (p.type === 'magnete') player.magnet = POWER.magnete.dur;
+      UI.toast(POWER[p.type].label, POWER[p.type].color, 1.6);
+    }
+  }
+  // HUD
+  UI.setHUD(player.dist, runCoins);
+  const pw = [];
+  if (player.turbo > 0) pw.push({ key: 'turbo', label: 'Turbo', color: POWER.turbo.color, frac: player.turbo / POWER.turbo.dur });
+  if (player.shieldT > 0) pw.push({ key: 'scudo', label: 'Panettone', color: POWER.scudo.color, frac: player.shieldT / POWER.scudo.dur });
+  if (player.magnet > 0) pw.push({ key: 'magnete', label: 'Calamita', color: POWER.magnete.color, frac: player.magnet / POWER.magnete.dur });
+  if (viral > 0) pw.push({ key: 'virale', label: 'Virale ×2', color: POWER.virale.color, frac: viral / POWER.virale.dur });
+  UI.powers(pw);
+  UI.speed(player.turbo > 0);
+  const th = player.threat / THREAT_TIME;
+  UI.danger(th > 0 ? 0.35 + 0.35 * th + Math.sin(T * 9) * 0.08 : 0);
+  const prox = clamp(1 - (chase.gap - CHASE_NEAR) / (CHASE_FAR - CHASE_NEAR), 0, 1);
+  snd.setProx(prox);
+  if (player.threat > 0) { bubbleNext -= dt; if (bubbleNext <= 0) { UI.bubble(pick(CHASE_LINES), 1.3); bubbleNext = 1.8; } }
+  setRunStat('distRun', player.dist);
+  setRunStat('clean', player.clean);
+  // suggerimenti alle prime partite
+  tutT += dt;
+  if (tutT > 0.8 && tutT < 1) tut('lanes', 'Scorri ← → per cambiare corsia', 2.6);
+  const toJ = seg.len - player.s;
+  if (toJ < 38 && toJ > 10) {
+    const msg = seg.type === 'T' ? 'Incrocio! Scorri ← o → per girare' : seg.type === 'L' ? 'Incrocio! Scorri ← per girare' : 'Incrocio! Scorri → per girare';
+    tut('turn', msg, 2.4);
+  }
+  for (const ob of seg.obs) {
+    const d = ob.s - player.s;
+    if (d > 6 && d < 26) {
+      if (ob.gap || (ob.kind === 'transenna' && ob.boxes[0].x1 - ob.boxes[0].x0 > 6)) tut('jump', 'Scorri ↑ per saltare', 2.2);
+      if (ob.high && ob.boxes[0].x1 - ob.boxes[0].x0 > 6) tut('slide', 'Scorri ↓ per scivolare', 2.2);
+    }
+  }
+}
+function adaptQuality(dt) {
+  perfAcc += dt; perfN++; perfT += dt;
+  if (perfT < 3) return;
+  const avg = perfAcc / perfN;
+  perfAcc = 0; perfN = 0; perfT = 0;
+  if (avg > 0.024 && dpr > 1) { dpr = Math.max(1, dpr - 0.25); renderer.setPixelRatio(dpr); resize(); }
+  else if (avg < 0.0135 && dpr < Math.min(DPR_MAX, 1.75)) { dpr = Math.min(DPR_MAX, dpr + 0.25); renderer.setPixelRatio(dpr); resize(); }
+}
+
+// ---------- Partenza ----------
+function boot() {
+  newWorld(); worldFresh = true;
+  camS.yaw = player.yaw;
+  intro.idle(0, camera.aspect < 0.8); Object.assign(camT, intro.cam); Object.assign(camS, camT);
+  state = 'menu';
+  UI.loading(false);
+  refreshMenu(); UI.show('menu');
+  requestAnimationFrame((t) => { last = t; frame(t); });
+  Save.initRemote(() => {
+    snd.setOn(Save.data.audio !== false);
+    player.setHero(heroOf(Save.data.sel).spec);
+    missions.ensure();
+    if (state === 'menu') refreshMenu();
+  });
+}
+boot();
+// avvia la musica al primo tocco
+const firstTouch = () => { snd.init(); if (state === 'menu' || state === 'over') { snd.startMusic(); snd.setProx(0); } window.removeEventListener('pointerdown', firstTouch); };
+window.addEventListener('pointerdown', firstTouch);

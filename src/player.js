@@ -1,0 +1,254 @@
+import * as THREE from 'three';
+import { LANE_W, HW, SPEED_START, SPEED_MAX, ACCEL, GRAVITY, JUMP_V, SLIDE_TIME, PH, PH_SLIDE, PW, PD, FWD, yawOf, THREAT_TIME } from './config.js';
+import { makeRig, makeShadow, poseRun, poseJump, poseSlide, poseStumble, poseFall, poseIdle, poseRide, poseScared, resetPose, makePhone } from './characters.js';
+import { knock } from './obstacles.js';
+import { MAT } from './materials.js';
+import { SIGN, signUV } from './textures.js';
+import { GeoBuilder, M, PRIM } from './geo.js';
+import { damp, lerpAngle, clamp } from './util.js';
+
+function rideScooter() {
+  const g = new GeoBuilder({ colors: true });
+  g.color('#19c3b0'); g.add(PRIM.box, M(0, 0.13, 0, 0, 0, 0, 0.2, 0.07, 1.0));
+  g.color('#1b1b1b'); for (const z of [-0.45, 0.45]) g.add(PRIM.cyl, M(0, 0.1, z, 0, 0, Math.PI / 2, 0.1, 0.08, 0.1));
+  g.color('#3a3a3a'); g.add(PRIM.cyl, M(0, 0.62, -0.5, 0.12, 0, 0, 0.03, 1.0, 0.03));
+  g.color('#19c3b0'); g.add(PRIM.box, M(0, 1.12, -0.56, 0, 0, 0, 0.55, 0.05, 0.05));
+  g.color('#fff6c8'); g.add(PRIM.box, M(0, 0.95, -0.6, 0, 0, 0, 0.12, 0.08, 0.04));
+  return new THREE.Mesh(g.build(), MAT.prop);
+}
+
+export class Player {
+  constructor(scene) {
+    this.scene = scene;
+    this.group = new THREE.Group(); scene.add(this.group);
+    this.shadow = makeShadow(1.05); scene.add(this.shadow);
+    this.bubble = new THREE.Mesh(new THREE.SphereGeometry(1.15, 20, 14), MAT.shield);
+    this.bubble.position.y = 0.95; this.bubble.visible = false; this.group.add(this.bubble);
+    this.scooter = rideScooter(); this.scooter.visible = false; this.group.add(this.scooter);
+    this.rig = null;
+    this.phoneMesh = makePhone();
+    this.phoneOn = false;
+  }
+  phone(on) {
+    this.phoneOn = on;
+    if (this.phoneMesh.parent) this.phoneMesh.parent.remove(this.phoneMesh);
+    if (on && this.rig) this.rig.elL.add(this.phoneMesh);
+  }
+  // posizione libera usata dalla scenetta iniziale
+  stage(s, x, y, yaw) {
+    this.s = s; this.x = x; this.y = y; this.yaw = yaw;
+    this.computeWorld();
+    this.group.position.set(this.wx, y, this.wz);
+    this.group.rotation.set(0, yaw, 0);
+    this.rig.root.position.y = 0; this.rig.root.visible = true;
+    this.scooter.visible = false; this.bubble.visible = false;
+    this.shadow.position.set(this.wx, 0.04, this.wz); this.shadow.visible = true; this.shadow.scale.setScalar(1.05);
+  }
+  beginRun(s) {
+    this.s = s; this.x = 0; this.y = 0; this.vy = 0; this.lane = 0; this.prevLane = 0; this.yaw = 0;
+    this.prevS = s; this.prevX = 0; this.dist = 0; this.clean = 0;
+    this.phone(false);
+  }
+  setHero(spec) {
+    if (this.rig) this.group.remove(this.rig.root);
+    this.rig = makeRig(spec);
+    this.group.add(this.rig.root);
+    if (this.phoneOn) this.phone(true);
+    if (spec.backpack === 'cube') {
+      if (!Player.logoGeo) {
+        const g = new GeoBuilder();
+        const uv = signUV(SIGN.SFAMO);
+        g.quad([-0.2, 0.32, 0.482], [0.2, 0.32, 0.482], [0.2, 0.42, 0.482], [-0.2, 0.42, 0.482], [0, 0, 1], uv);
+        Player.logoGeo = g.build();
+      }
+      this.rig.torso.add(new THREE.Mesh(Player.logoGeo, MAT.signs));
+    }
+  }
+  reset(seg) {
+    this.seg = seg; this.s = 0; this.x = 0; this.y = 0; this.vy = 0; this.lane = 0; this.prevLane = 0;
+    this.speed = SPEED_START; this.slowT = 0; this.dist = 0;
+    this.slide = 0; this.air = false; this.falling = false; this.slideQueued = false; this.pendingTurn = null;
+    this.yaw = yawOf(seg.dir); this.alive = true; this.dead = null; this.deadT = 0;
+    this.stumbleT = 0; this.threat = 0;
+    this.turbo = 0; this.shieldT = 0; this.magnet = 0; this.grace = 0;
+    this.ph = 0; this.prevS = 0; this.prevX = 0; this.clean = 0;
+    this.locked = false;
+    this.computeWorld();
+  }
+  computeWorld() {
+    const f = FWD[this.seg.dir], r = FWD[(this.seg.dir + 1) & 3];
+    this.wx = this.seg.ox + f[0] * this.s + r[0] * this.x;
+    this.wz = this.seg.oz + f[1] * this.s + r[1] * this.x;
+  }
+  get sliding() { return this.slide > 0; }
+  act(a, game) {
+    if (!this.alive || this.locked) return;
+    if (a === 'left' || a === 'right') {
+      const t = a === 'left' ? 'L' : 'R';
+      const seg = this.seg, toJ = seg.len - this.s;
+      const can = seg.type === 'T' || seg.type === t;
+      const win = Math.max(14, this.speed * 0.9);
+      if (can && toJ < win && toJ > -HW + 0.8) { this.pendingTurn = t; if (toJ <= 1.0) this.doTurn(game); return; }
+      const nl = clamp(this.lane + (t === 'L' ? -1 : 1), -1, 1);
+      if (nl !== this.lane) { this.prevLane = this.lane; this.lane = nl; game.ev('lane'); }
+    } else if (a === 'up') {
+      if (!this.air && !this.falling) { this.vy = JUMP_V; this.air = true; this.slide = 0; game.ev('jump'); }
+    } else if (a === 'down') {
+      if (this.air) { this.vy = Math.min(this.vy, -17); this.slideQueued = true; }
+      else if (!this.falling) { this.slide = SLIDE_TIME; game.ev('slide'); }
+    }
+  }
+  gapAt(seg, s) {
+    for (const ob of seg.obs) if (ob.gap) { const b = ob.boxes[0]; if (s > b.s0 && s < b.s1) return ob; }
+    return null;
+  }
+  update(dt, game) {
+    if (!this.alive) { this.updateDead(dt); return; }
+    for (const k of ['turbo', 'shieldT', 'magnet', 'grace', 'slowT', 'stumbleT']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
+    if (this.threat > 0) this.threat = Math.max(0, this.threat - dt);
+    this.speed = Math.min(SPEED_MAX, this.speed + ACCEL * dt);
+    let v = this.speed * (this.turbo > 0 ? 1.5 : 1);
+    if (this.slowT > 0) v *= 0.75;
+    this.v = v;
+    const ds = v * dt;
+    this.prevS = this.s; this.prevX = this.x;
+    this.s += ds; this.dist += ds; this.clean += ds;
+    this.x = damp(this.x, this.lane * LANE_W, 13, dt);
+    if (this.slide > 0) this.slide = Math.max(0, this.slide - dt);
+    const gap = this.turbo > 0 ? null : this.gapAt(this.seg, this.s);
+    if (this.air || this.falling || gap) {
+      this.vy -= GRAVITY * dt; this.y += this.vy * dt;
+      if (!gap && !this.falling && this.y <= 0) {
+        this.y = 0; this.vy = 0;
+        if (this.air) { this.air = false; if (this.slideQueued) { this.slideQueued = false; this.slide = SLIDE_TIME; game.ev('slide'); } }
+      } else if (gap && this.y < 0) {
+        this.falling = true;
+        if (this.y < -1.1) { this.die(gap.water ? 'conca' : 'scavo', game); return; }
+      }
+    }
+    const seg = this.seg, toJ = seg.len - this.s;
+    if (this.turbo > 0 && !this.pendingTurn && toJ < 4) this.pendingTurn = seg.type === 'T' ? (Math.random() < 0.5 ? 'L' : 'R') : seg.type;
+    if (this.pendingTurn && toJ <= 1.0) { this.doTurn(game); }
+    else if (this.s > seg.len + HW - 1.2) { this.s = seg.len + HW - 1.2; this.die('muro', game); return; }
+    this.collide(game);
+  }
+  doTurn(game) {
+    const t = this.pendingTurn; this.pendingTurn = null;
+    const seg = this.seg;
+    game.track.makeChildren(seg);
+    const c = seg.children[t];
+    if (!c) return;
+    if (!c.built) game.track.build(c);
+    const ds = this.s - seg.len;
+    let ns, nx;
+    if (t === 'R') { ns = this.x; nx = -ds; } else { ns = -this.x; nx = ds; }
+    game.track.choose(seg, t);
+    this.seg = c; this.s = ns; this.x = nx; this.lane = 0; this.prevLane = 0;
+    this.prevS = ns; this.prevX = nx;
+    game.onEnterSeg(c);
+    game.ev('turn');
+  }
+  collide(game) {
+    const seg = this.seg, s = this.s, x = this.x, y = this.y;
+    const top = y + (this.slide > 0 ? PH_SLIDE : PH);
+    for (const ob of seg.obs) {
+      if (ob.kind === 'piccioni') {
+        const tr = ob.trigger;
+        if (!ob.fx && ob.flown && s > tr.s0 && s < tr.s1 && x > tr.x0 && x < tr.x1 && y < 1.6) { ob.fx = true; game.ev('feathers'); }
+        continue;
+      }
+      if (ob.gap || (ob.hit && !ob.hard) || ob.knock) continue;
+      for (const b of ob.boxes) {
+        if (b.s1 < s - PD || b.s0 > s + PD) continue;
+        if (b.x1 < x - PW || b.x0 > x + PW) continue;
+        if (b.y1 < y + 0.03 || b.y0 > top) continue;
+        const wasS = b.s1 >= this.prevS - PD && b.s0 <= this.prevS + PD;
+        const wasX = !(b.x1 < this.prevX - PW || b.x0 > this.prevX + PW);
+        this.hit(ob, b, wasS && !wasX, game);
+        return;
+      }
+    }
+  }
+  hit(ob, b, side, game) {
+    if (this.turbo > 0 || this.grace > 0) {
+      if (!ob.hard && !ob.hit) { ob.hit = true; knock(ob, this.speed); game.ev('smash', ob); }
+      return;
+    }
+    if (side) {
+      this.lane = this.prevLane;
+      this.x = damp(this.x, this.lane * LANE_W, 30, 0.016);
+      if (this.shieldT > 0) { this.useShield(game); return; }
+      this.stumble(game, ob); this.grace = 0.35;
+      return;
+    }
+    if (b.soft) {
+      ob.hit = true; knock(ob, this.speed);
+      if (this.shieldT > 0) { this.useShield(game); return; }
+      this.stumble(game, ob);
+      return;
+    }
+    if (this.shieldT > 0) { this.useShield(game); this.grace = 1.1; return; }
+    this.die(ob.kind, game);
+  }
+  useShield(game) { this.shieldT = 0; this.grace = Math.max(this.grace, 0.8); game.ev('shield'); }
+  stumble(game, ob) {
+    this.stumbleT = 0.45; this.slowT = 0.9; this.clean = 0;
+    if (this.threat > 0) { this.die('presi', game); return; }
+    this.threat = THREAT_TIME;
+    game.ev('stumble', ob);
+  }
+  die(kind, game) {
+    if (!this.alive) return;
+    this.alive = false; this.dead = kind; this.deadT = 0; this.slide = 0;
+    this.deadVy = kind === 'scavo' || kind === 'conca' ? this.vy : 0;
+    game.onDeath(kind);
+  }
+  updateDead(dt) {
+    this.deadT += dt;
+    if (this.dead === 'scavo' || this.dead === 'conca') {
+      if (this.y > -2.2) { this.deadVy -= GRAVITY * dt; this.y = Math.max(-2.2, this.y + this.deadVy * dt); }
+      this.s += Math.max(0, 4 - this.deadT * 8) * dt;
+    } else if (this.dead !== 'presi') {
+      const k = Math.max(0, 1 - this.deadT * 3);
+      this.s -= 5 * k * dt;
+      this.y = Math.max(0, this.y - 6 * dt);
+    }
+  }
+  visual(dt, t) {
+    this.computeWorld();
+    this.yaw = lerpAngle(this.yaw, yawOf(this.seg.dir), 1 - Math.exp(-dt * 14));
+    this.group.position.set(this.wx, this.y, this.wz);
+    this.group.rotation.set(0, this.yaw, this.alive ? -(this.lane * LANE_W - this.x) * 0.06 : 0);
+    const r = this.rig;
+    this.scooter.visible = this.turbo > 0 && this.alive;
+    if (!this.alive) {
+      if (this.dead === 'presi') poseScared(r, t);
+      else if (this.dead === 'scavo' || this.dead === 'conca') { resetPose(r); r.shL.rotation.set(2.8, 0, -0.5); r.shR.rotation.set(2.8, 0, 0.5); r.hipL.rotation.x = 0.5; r.knL.rotation.x = -0.8; }
+      else poseFall(r, this.deadT);
+    } else if (this.turbo > 0) { poseRide(r, t); r.root.position.y = 0.17; }
+    else {
+      r.root.position.y = 0;
+      if (this.slide > 0) poseSlide(r, t);
+      else if (this.air) poseJump(r, this.vy > 0);
+      else { this.ph += dt * (Math.min(this.speed, 22) * 0.6 + 2); poseRun(r, this.ph); }
+      if (this.stumbleT > 0) poseStumble(r, t);
+    }
+    if (this.alive && this.turbo <= 0) r.root.position.y = 0;
+    const hk = clamp(1 - Math.max(0, this.y) / 4, 0.35, 1);
+    this.shadow.position.set(this.wx, 0.04, this.wz);
+    this.shadow.scale.setScalar(1.05 * hk);
+    this.shadow.visible = this.y > -0.2;
+    this.bubble.visible = this.shieldT > 0 && this.alive;
+    if (this.bubble.visible) { const p = 1 + Math.sin(t * 6) * 0.04; this.bubble.scale.setScalar(p); this.bubble.material.opacity = this.shieldT < 3 ? (Math.sin(t * 18) > 0 ? 0.26 : 0.08) : 0.22; }
+    r.root.visible = !(this.grace > 0 && this.alive && this.turbo <= 0 && Math.sin(t * 40) > 0.3);
+  }
+  idle(t) {
+    this.computeWorld();
+    this.group.position.set(this.wx, 0, this.wz);
+    this.group.rotation.set(0, this.yaw, 0);
+    this.scooter.visible = false; this.bubble.visible = false;
+    poseIdle(this.rig, t);
+    this.rig.root.position.y = 0; this.rig.root.visible = true;
+    this.shadow.position.set(this.wx, 0.04, this.wz); this.shadow.visible = true; this.shadow.scale.setScalar(1.05);
+  }
+}

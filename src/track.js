@@ -1,0 +1,325 @@
+import * as THREE from 'three';
+import { HW, D, FOOT, CURB, FWD, yawOf, turnDir, AHEAD, LANE_W, SPEED_START, SPEED_MAX, ACCEL } from './config.js';
+import { ZONES, ZONE_ORDER } from './zones.js';
+import { Buckets, sidewalks, strip, cutRanges, cableLamps, tramRails, fillSide, canalSide, tunnel, metroDecor, metroPortal, junctionEnd, tree, bench, sideFrame, NAVIGLI_SIGNS } from './city.js';
+import { duomo, castello, galleria, boscoVerticale, unicredit, hadid, startPiazza } from './landmarks.js';
+import { makeRow, updateObstacle, mkPiccioni, LX } from './obstacles.js';
+import { makePowerMesh } from './pickups.js';
+import { MAT } from './materials.js';
+import { M, PRIM } from './geo.js';
+import { rand, randInt, pick, chance, clamp, weighted } from './util.js';
+
+// Percorso infinito fatto di tratti dritti uniti da incroci
+export class Track {
+  constructor(scene, coins) {
+    this.scene = scene;
+    this.coins = coins;
+    this.segs = [];
+    this.pending = [];
+    this.flags = new Map();
+  }
+  reset() {
+    for (const s of [...this.segs]) this.disposeSeg(s);
+    this.segs = []; this.pending = []; this.id = 0; this.flags.clear(); this.loops = 0;
+    this.nextPowerAt = rand(260, 340);
+    const root = this.create(null, null);
+    this.build(root);
+    this.current = root;
+    return root;
+  }
+  zoneFlags(seg) { let f = this.flags.get(seg.zoneKey); if (!f) { f = {}; this.flags.set(seg.zoneKey, f); } return f; }
+
+  boxFor(seg, len) {
+    const s0 = seg.parent ? HW + D : -82, s1 = len + HW + D, x = seg.parent ? FOOT : 32;
+    const f = FWD[seg.dir], r = FWD[(seg.dir + 1) & 3];
+    const pts = [[s0, -x], [s0, x], [s1, -x], [s1, x]].map(([s, xx]) => [seg.ox + f[0] * s + r[0] * xx, seg.oz + f[1] * s + r[1] * xx]);
+    const e = 0.1;
+    return { x0: Math.min(...pts.map((p) => p[0])) + e, x1: Math.max(...pts.map((p) => p[0])) - e, z0: Math.min(...pts.map((p) => p[1])) + e, z1: Math.max(...pts.map((p) => p[1])) - e };
+  }
+  overlaps(box, ignore) {
+    for (const o of this.segs) {
+      if (o === ignore || o.disposed || !o.box) continue;
+      const b = o.box;
+      if (box.x0 < b.x1 && box.x1 > b.x0 && box.z0 < b.z1 && box.z1 > b.z0) return true;
+    }
+    return false;
+  }
+  create(parent, turn) {
+    const seg = { id: ++this.id, parent, turn, children: {}, coins: [], obs: [], powerups: [], owned: [], built: false, chosen: null, disposed: false, kids: false };
+    if (!parent) { seg.dir = 0; seg.ox = 0; seg.oz = 0; seg.genStart = 0; }
+    else {
+      seg.dir = turnDir(parent.dir, turn);
+      const f = FWD[parent.dir];
+      seg.ox = parent.ox + f[0] * parent.len; seg.oz = parent.oz + f[1] * parent.len;
+      seg.genStart = parent.genStart + parent.len;
+    }
+    if (!parent) { seg.zone = 'centro'; seg.zoneCount = 1; seg.zoneLen = randInt(3, 4); seg.zoneKey = 'z' + seg.id; seg.zoneStart = true; }
+    else if (parent.zoneCount >= parent.zoneLen) {
+      const i = ZONE_ORDER.indexOf(parent.zone);
+      seg.zone = ZONE_ORDER[(i + 1) % ZONE_ORDER.length];
+      if (seg.zone === 'centro') this.loops++;
+      seg.zoneCount = 1; seg.zoneLen = randInt(...ZONES[seg.zone].segs); seg.zoneKey = 'z' + seg.id; seg.zoneStart = true;
+    } else { seg.zone = parent.zone; seg.zoneCount = parent.zoneCount + 1; seg.zoneLen = parent.zoneLen; seg.zoneKey = parent.zoneKey; }
+    const Z = ZONES[seg.zone];
+    const fl = this.zoneFlags(seg);
+    seg.variant = Z.side;
+    if (seg.zone === 'centro' && parent && seg.zoneCount >= 2 && !fl.galleria && chance(0.7)) { seg.variant = 'galleria'; fl.galleria = true; }
+    seg.canal = chance(0.5) ? 1 : -1;
+    seg.sStart = parent ? HW : -66;
+    let want;
+    if (!parent) want = 170;
+    else if (seg.variant === 'galleria') want = 96;
+    else if (seg.variant === 'tunnel') want = rand(85, 125);
+    else want = rand(85, 140);
+    if (parent && seg.variant !== 'galleria') want += clamp(seg.genStart / 110, 0, 35);
+    seg.len = want;
+    if (parent) {
+      for (const L of [want, want * 0.8, 75]) { seg.len = L; if (!this.overlaps(this.boxFor(seg, L), parent)) break; }
+    }
+    seg.box = this.boxFor(seg, seg.len);
+    seg.diff = clamp((seg.genStart - 120) / 3300, 0, 1);
+    seg.type = this.decideJunction(seg);
+    seg.fog = parent && seg.variant !== 'tunnel' && seg.genStart > 700 && chance(0.12);
+    this.segs.push(seg);
+    return seg;
+  }
+  decideJunction(seg) {
+    const f = FWD[seg.dir];
+    const ex = seg.ox + f[0] * seg.len, ez = seg.oz + f[1] * seg.len;
+    const ok = {};
+    for (const t of ['L', 'R']) {
+      const fake = { parent: seg, dir: turnDir(seg.dir, t), ox: ex, oz: ez };
+      ok[t] = !this.overlaps(this.boxFor(fake, 80), seg);
+    }
+    if (ok.L && ok.R) return weighted([['T', seg.parent ? 0.32 : 0.0], ['L', 0.34], ['R', 0.34]]);
+    if (ok.L) return 'L';
+    if (ok.R) return 'R';
+    return pick(['L', 'R']);
+  }
+  makeChildren(seg) {
+    if (seg.kids) return;
+    seg.kids = true;
+    const ts = seg.type === 'T' ? ['L', 'R'] : [seg.type];
+    for (const t of ts) seg.children[t] = this.create(seg, t);
+  }
+  next(seg) {
+    if (seg.type === 'T') return seg.chosen ? seg.children[seg.chosen] : null;
+    return seg.children[seg.type] || null;
+  }
+  // tiene pronto il percorso davanti al giocatore (al massimo `budget` tratti costruiti per chiamata)
+  ensure(pseg, ps, budget = 1) {
+    let seg = pseg, dist = seg.len - ps, work = 0;
+    for (let guard = 0; guard < 12; guard++) {
+      if (!seg.built) { if (work >= budget) return; this.build(seg); work++; }
+      if (dist > AHEAD) return;
+      this.makeChildren(seg);
+      const nx = this.next(seg);
+      if (!nx) {
+        for (const k of Object.values(seg.children)) if (!k.built) { if (work >= budget) return; this.build(k); work++; }
+        return;
+      }
+      seg = nx; dist += seg.len;
+    }
+  }
+  choose(seg, t) {
+    seg.chosen = t;
+    const c = seg.children[t];
+    const later = performance.now() + 1600;
+    for (const o of this.segs) {
+      if (o.disposed || o === seg || this.isDesc(o, c)) continue;
+      if (!this.pending.some((p) => p.seg === o)) this.pending.push({ seg: o, at: later });
+    }
+  }
+  isDesc(o, anc) { let p = o; while (p) { if (p === anc) return true; p = p.parent; } return false; }
+  update(dt, t, pl, events) {
+    const now = performance.now();
+    if (this.pending.length) {
+      this.pending = this.pending.filter((p) => { if (p.seg.disposed) return false; if (now >= p.at && p.seg !== pl.seg) { this.disposeSeg(p.seg); return false; } return true; });
+    }
+    for (const seg of this.segs) {
+      if (!seg.built || seg.disposed) continue;
+      const same = seg === pl.seg;
+      if (!same && seg !== pl.seg.parent && seg.parent !== pl.seg && (!seg.parent || seg.parent.parent !== pl.seg)) continue;
+      const ctx = { sameSeg: same, ps: pl.s, px: pl.x, events };
+      for (const ob of seg.obs) updateObstacle(ob, dt, t, ctx);
+      if (seg.decor) updateObstacle(seg.decor, dt, t, { sameSeg: false, ps: pl.s, px: pl.x, events: [] });
+      for (const p of seg.powerups) if (!p.taken) { const it = p.mesh.userData.item; it.rotation.y += dt * 2.2; p.mesh.position.y = 1.05 + Math.sin(t * 3 + p.s) * 0.12; }
+    }
+  }
+  disposeSeg(seg) {
+    if (seg.disposed) return;
+    seg.disposed = true;
+    if (seg.group) { this.scene.remove(seg.group); }
+    for (const g of seg.owned) g.dispose();
+    for (const p of seg.powerups) p.mesh.traverse((o) => { if (o.isSprite) o.material.dispose(); });
+    this.coins.releaseSeg(seg);
+    const i = this.segs.indexOf(seg); if (i >= 0) this.segs.splice(i, 1);
+  }
+
+  // ---------- costruzione di un tratto ----------
+  build(seg) {
+    seg.built = true;
+    const Z = ZONES[seg.zone];
+    const fl = this.zoneFlags(seg);
+    const B = new Buckets();
+    const g = new THREE.Group();
+    g.position.set(seg.ox, 0, seg.oz); g.rotation.y = yawOf(seg.dir);
+    g.updateMatrix(); g.matrixAutoUpdate = false;
+    seg.group = g;
+    const L = seg.len, sA = seg.sStart;
+    const holes = [];
+    this.genRows(seg, holes);
+    const tun = seg.variant === 'tunnel';
+    const gal = seg.variant === 'galleria';
+    const ptun = seg.parent && seg.parent.variant === 'tunnel';
+    const sideS = !seg.parent ? -12 : ptun ? HW : HW + D;
+    const sideE = L - HW;
+    // pavimento
+    const gm = MAT[Z.ground];
+    const gb = B.get(gm);
+    if (tun) {
+      for (const [a, c] of cutRanges(sA, L + HW, holes)) strip(gb, -HW, HW, a, c, 0, 2);
+      const tS = ptun ? HW : HW + D;
+      if (!ptun && seg.parent) metroPortal(B, tS);
+      tunnel(B, tS, sideE, tS, L + HW);
+      metroDecor(B, tS, sideE);
+    } else if (gal) {
+      const pv = B.get(MAT.pave);
+      for (const [a, c] of cutRanges(sA, sideS, holes)) strip(pv, -CURB, CURB, a, c);
+      sidewalks(B, sA, sideS, holes);
+      strip(B.get(MAT.mosaic), -HW, HW, sideS, sideE, 0, 4);
+      strip(pv, -HW, HW, L - HW, L + HW);
+      galleria(B, sideS, sideE);
+    } else {
+      const startS = seg.parent ? sA : -12;
+      for (const [a, c] of cutRanges(startS, sideE, holes)) strip(gb, -CURB, CURB, a, c);
+      strip(gb, -HW, HW, L - HW, L + HW);
+      const canalMask = seg.variant === 'canal' ? (seg.canal > 0 ? [true, true] : [true, true]) : [true, true];
+      sidewalks(B, startS, sideE, holes, canalMask);
+    }
+    // lati
+    if (seg.variant === 'buildings') {
+      if (seg.zone === 'moderno') this.modernSides(B, seg, Z, fl, sideS, sideE);
+      else { fillSide(B, 1, sideS, sideE, Z); fillSide(B, -1, sideS, sideE, Z); }
+    } else if (seg.variant === 'canal') {
+      canalSide(B, seg.canal, sideS, sideE, Z);
+      fillSide(B, -seg.canal, sideS, sideE, Z, { signSet: NAVIGLI_SIGNS });
+    }
+    // incrocio
+    let lm = null;
+    if (seg.zone === 'centro' && !tun && seg.parent) {
+      if (!fl.castello && seg.zoneCount >= 2 && chance(0.5)) { fl.castello = true; lm = castello; }
+      else if (this.loops > 0 && !fl.duomo && chance(0.35)) { fl.duomo = true; lm = duomo; }
+    }
+    junctionEnd(B, seg, Z, lm);
+    // arredo
+    const pr = B.get(MAT.prop);
+    if (seg.zone === 'centro' && !gal) {
+      cableLamps(B, seg.parent ? sideS : 14, sideE, 24, true);
+      tramRails(B, seg.parent ? sA : -12, L - HW, holes);
+      for (let s = sideS + 6; s < sideE - 6; s += rand(14, 26)) for (const side of [-1, 1]) if (chance(0.4)) {
+        pr.color('#d3cfc6'); pr.add(PRIM.cyl, M(side * (CURB + 0.45), 0.4, -s, 0, 0, 0, 0.36, 0.5, 0.36)); pr.add(PRIM.hemi, M(side * (CURB + 0.45), 0.65, -s, 0, 0, 0, 0.36, 0.3, 0.36));
+      }
+    } else if (seg.zone === 'navigli') {
+      cableLamps(B, sideS, sideE, 26, false);
+      const gl = B.get(MAT.glow);
+      for (let s = sideS + 8; s < sideE - 4; s += 18) {
+        const side = -seg.canal;
+        pr.color('#2b2b2b'); pr.add(PRIM.cylLo, M(side * (CURB + 0.5), 2, -s, 0, 0, 0, 0.07, 4, 0.07));
+        gl.color('#ffd89a'); gl.add(PRIM.sphLo, M(side * (CURB + 0.5), 4.15, -s, 0, 0, 0, 0.22));
+      }
+    } else if (seg.zone === 'moderno') {
+      for (let s = sideS + 7; s < sideE - 5; s += rand(13, 18)) for (const side of [-1, 1]) {
+        pr.color('#cfd2d4'); pr.add(PRIM.box, M(side * (CURB + 0.75), 0.35, -s, 0, 0, 0, 1.1, 0.7, 1.1));
+        tree(pr, side * (CURB + 0.75), s, rand(4.5, 6), 0.75);
+      }
+      const gl = B.get(MAT.glow);
+      for (let s = sideS + 12; s < sideE - 4; s += 22) for (const side of [-1, 1]) {
+        pr.color('#3a3f44'); pr.add(PRIM.cylLo, M(side * (CURB + 0.2), 3, -s, 0, 0, 0, 0.06, 6, 0.06));
+        gl.color('#f4f8ff'); gl.add(PRIM.box, M(side * (CURB - 0.15), 6, -s, 0, 0, 0, 0.8, 0.08, 0.25));
+      }
+    }
+    if (!seg.parent) {
+      startPiazza(B);
+      const pg = mkPiccioni(-11, [-1, 0, 1]);
+      seg.decor = pg; g.add(pg.mesh);
+    }
+    for (const ob of seg.obs) g.add(ob.mesh);
+    for (const p of seg.powerups) g.add(p.mesh);
+    B.flush(g, seg.owned);
+    this.scene.add(g);
+  }
+  modernSides(B, seg, Z, fl, s0, s1) {
+    const L = [];
+    if (!fl.bosco) L.push(['bosco', 36, boscoVerticale]);
+    if (!fl.unicredit) L.push(['unicredit', 28, unicredit]);
+    if (!fl.hadid) L.push(['hadid', 20, hadid]);
+    const side = chance(0.5) ? 1 : -1;
+    let placed = null;
+    if (L.length && chance(0.75)) {
+      const [key, w, fn] = pick(L);
+      if (s1 - s0 > w + 16) {
+        const a = rand(s0 + 6, s1 - w - 6);
+        fl[key] = true;
+        placed = { a, w };
+        fillSide(B, side, s0, a, Z);
+        const { F } = sideFrame(side, a, a + w);
+        fn(B, F);
+        fillSide(B, side, a + w, s1, Z);
+      }
+    }
+    if (!placed) fillSide(B, side, s0, s1, Z);
+    fillSide(B, -side, s0, s1, Z);
+  }
+  genRows(seg, holes) {
+    const L = seg.len;
+    const zone = seg.variant === 'galleria' ? 'galleria' : seg.zone;
+    let s = seg.parent ? HW + D + 6 + rand(0, 6) : 62;
+    const endS = L - HW - 16;
+    let prevCenter = -999;
+    const rows = [];
+    while (s < endS) {
+      const est = seg.genStart + s;
+      const v = Math.min(SPEED_MAX, Math.sqrt(SPEED_START * SPEED_START + 2 * ACCEL * est));
+      let row = makeRow(zone, s, seg.diff, prevCenter);
+      if (s + row.len > endS) break;
+      rows.push({ s, row });
+      for (const o of row.obs) seg.obs.push(o);
+      if (row.hole) holes.push(row.hole);
+      if (row.center) prevCenter = s + row.len;
+      const gap = Math.max(v * 0.9, 30 - seg.diff * 12) + rand(0, 9) + (row.tram ? 6 : 0);
+      row.gap = gap;
+      s += row.len + gap;
+    }
+    // monete e bonus tra una riga e l'altra
+    for (let i = 0; i < rows.length; i++) {
+      const { s: rs, row } = rows[i];
+      const nxt = rows[i + 1];
+      const a = rs + row.len + 2.5, b = nxt ? nxt.s - 3 : Math.min(endS + 6, L - HW - 6);
+      if (row.arcLane !== undefined) {
+        const mid = row.arcMid ?? rs + row.len / 2;
+        for (let k = -3; k <= 3; k++) this.coins.add(seg, mid + k * 1.55, LX(row.arcLane), 0.9 + 1.3 * (1 - (k / 3.6) ** 2));
+      }
+      if (b - a < 6) continue;
+      const lanes = nxt && nxt.row.free.length ? nxt.row.free : [-1, 0, 1];
+      const lane = pick(lanes);
+      if (seg.genStart + a > this.nextPowerAt && b - a > 10) {
+        this.nextPowerAt = seg.genStart + a + rand(330, 460);
+        const type = weighted([['turbo', 0.36], ['scudo', 0.3], ['magnete', 0.34]]);
+        const sp = (a + b) / 2;
+        const mesh = makePowerMesh(type);
+        mesh.position.set(LX(lane), 1.05, -sp);
+        seg.powerups.push({ type, s: sp, x: LX(lane), mesh, taken: false });
+        continue;
+      }
+      if (chance(0.82)) {
+        const n = Math.min(10, Math.floor((b - a) / 2.2));
+        for (let k = 0; k < n; k++) this.coins.add(seg, a + k * 2.2, LX(lane), 0.9);
+      }
+    }
+    if (!seg.parent) {
+      for (let k = 0; k < 8; k++) this.coins.add(seg, 20 + k * 2.4, 0, 0.9);
+      for (let k = 0; k < 6; k++) this.coins.add(seg, 44 + k * 2.4, LX(k < 3 ? 0 : 1), 0.9);
+    }
+  }
+}

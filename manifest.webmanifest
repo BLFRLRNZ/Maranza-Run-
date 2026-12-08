@@ -1,0 +1,17 @@
+{
+  "name": "Maranza Run",
+  "short_name": "Maranza Run",
+  "description": "Corsa infinita in 3D per le strade di Milano: hai pestato le TN nuove a un maranza, adesso scappa.",
+  "lang": "it",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#16151b",
+  "theme_color": "#16151b",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
