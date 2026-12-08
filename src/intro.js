@@ -6,7 +6,7 @@ export const HERO0 = -6.4, STOMP_S = -2.32, WALK_V = 1.5;
 export const T_STOMP = (STOMP_S - HERO0) / WALK_V;
 const OMEGA = (Math.PI * 1.5 + Math.PI * 4) / T_STOMP;
 export const T_B = 2.15, T_C = 3.55, T_SHOUT = 4.2, T_OOPS = 5.1, T_M3 = 5.55, T_END = 6.4;
-const LEAD = { x: 0.7, z: 1.85 }, M2 = { x: 1.8, z: 2.85 }, M3 = { x: 1.75, z: 0.9 };
+const LEAD = { x: 0.7, z: 1.85 }, M2 = { x: 1.8, z: 2.85 }, M3 = { x: 1.35, z: 1.12 };
 const HERO_Z = -STOMP_S, HERO_X = 0.12;
 const face = (fx, fz, tx, tz) => Math.atan2(-(tx - fx), -(tz - fz));
 const ease = (x) => x * x * (3 - 2 * x);

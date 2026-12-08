@@ -4,7 +4,7 @@ import { MAT } from './materials.js';
 import { pick, randInt, chance } from './util.js';
 
 // Personaggi costruiti con forme semplici e colori per vertice
-const SKIN = ['#f3cfae', '#e5b083', '#c98c5a', '#9a6238', '#6e4226', '#f6dcc4'];
+const SKIN = ['#f3cfae', '#e5b083', '#c98c5a', '#9a6238', '#6e4226', '#f6dcc4', '#a8714a'];
 const GEO = new Map();
 let SHADOW_GEO = null;
 
@@ -105,6 +105,24 @@ function buildGeos(sp) {
     g.color(sp.hair ?? '#2a1c12');
     if (hs !== 'none') {
       if (hs === 'fade') g.add(PRIM.cap, M(0, 0.014, 0.006, 0.5, 0, 0, 0.124, 0.138, 0.131));
+      else if (hs === 'ricci') {
+        // lati e nuca rasati (velo scuro aderente) con la riga fatta col rasoio
+        g.color(sp.fade ?? '#3b2c22'); g.add(PRIM.cap, M(0, 0.014, 0.006, 0.5, 0, 0, 0.1255, 0.139, 0.132));
+        g.color(skin); for (const sx of [-1, 1]) rod(g, [sx * 0.125, 0.03, 0.014], [sx * 0.117, 0.047, 0.068], 0.0042);
+        // sopra: un ciuffo di riccioli
+        g.color(sp.hair ?? '#17100b'); g.add(PRIM.sph, M(0, 0.088, -0.004, 0, 0, 0, 0.1, 0.062, 0.106));
+        const N = 26;
+        for (let i = 0; i < N; i++) {
+          const th = Math.acos(1 - ((i + 0.5) / N) * (1 - Math.cos(0.95))), ph = i * 2.39996;
+          const dx = Math.sin(th) * Math.cos(ph), dy = Math.cos(th), dz = Math.sin(th) * Math.sin(ph);
+          const r = 0.03 + 0.012 * (((i * 7919) % 10) / 10);
+          g.color(i % 3 ? (sp.hair ?? '#17100b') : '#2a1c13');
+          g.add(PRIM.sphLo, M(dx * 0.112, 0.017 + dy * 0.138, dz * 0.118 - 0.006, 0, ph, 0, r, r * 0.9, r * 1.05));
+        }
+        // qualche riccio che cade sulla fronte
+        g.color(sp.hair ?? '#17100b');
+        for (const [x, y] of [[-0.034, 0.083], [0.008, 0.09], [0.046, 0.079]]) g.add(PRIM.sphLo, M(x, y, faceZ(x, y) - 0.006, 0, 0, 0, 0.027));
+      }
       else if (hs === 'puff') { g.add(PRIM.cap, M(0, 0.012, 0.006, 0.42, 0, 0, 0.127, 0.142, 0.133)); g.add(PRIM.sph, M(0, 0.075, 0.02, 0, 0, 0, 0.16, 0.12, 0.155)); }
       else {
         g.add(PRIM.cap, M(0, 0.012, 0.006, 0.42, 0, 0, 0.127, 0.142, 0.133));
@@ -398,6 +416,14 @@ function newMaranza() {
     borsello: pick(['#151515', '#262626', '#3c3226']), chain: chance(0.6), brows: true,
   };
 }
+// il maranza riccio: ricci sopra, lati rasati, e come intercalare "Zebbi"
+function newRiccio() {
+  return {
+    skin: 6, hair: '#17100b', hairStyle: 'ricci', top: '#1d2238', zip: '#f2f2f2', stripeTop: '#f2f2f2', pants: '#1d2238', stripePants: '#f2f2f2',
+    shoes: '#f7f7f7', sole: '#e8b923', shoeAccent: '#17171a', chunky: true, cap: null,
+    borsello: '#151515', chain: true, brows: true, voice: 'zebbi',
+  };
+}
 function newTiktoker() {
   const top = pick(['#ff5fa2', '#ffd23f', '#b28dff', '#5fe0c3', '#ff8a3d', '#ffffff']);
   return {
@@ -413,9 +439,10 @@ function newTraveller() {
   };
 }
 // gruppi limitati di varianti per non creare geometrie all'infinito
-export const POOL = { maranza: [], tiktok: [], travel: [] };
+export const POOL = { maranza: [], tiktok: [], travel: [], riccio: null };
 export function initPools() {
   for (let i = 0; i < 7; i++) POOL.maranza.push(newMaranza());
+  POOL.riccio = newRiccio();
   for (let i = 0; i < 8; i++) POOL.tiktok.push(newTiktoker());
   for (let i = 0; i < 5; i++) POOL.travel.push(newTraveller());
 }

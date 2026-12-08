@@ -126,6 +126,10 @@ let brawlPending = false, brawlEnd = Infinity, nextBonk = 0;
 function stopBrawl() { brawl.stop(); brawlPending = false; brawlEnd = Infinity; player.hidden = false; player.ko = false; chase.hidden = false; }
 const QUIPS = ['«Le TN non si toccano, infame!»', '«Mo\u2019 le pulisci con la lingua, fra!»', '«Te l\u2019avevo detto: sei morto!»', '«Bro, ti abbiamo aperto!»', '«Così impari, sfigato!»', '«Erano nuove, co****ne!»'];
 const CHASE_LINES = ['Fermo lì, infame!', 'Ti apro, fra!', 'Dove c***o scappi?', 'Le mie TN, co****ne!', 'Sei morto, zio!', 'Corri corri, tanto ti becco!', 'Ti sfondo, giuro!', 'Torna qua, sfigato!', 'Fra, ti faccio nero!'];
+// il riccio infila "Zebbi" dappertutto
+const ZEBBI_LINES = ['ZEBBI!!', 'Zebbi, fermo lì!', 'Zebbi, ti apro!', 'Zebbi, sei morto!', 'Corri, zebbi!', 'Zebbi, le TN!!'];
+const ZEBBI_QUIPS = ['«Zebbi, così impari!»', '«Zebbi, ti abbiamo aperto!»', '«Zebbi… le TN non si toccano!»'];
+let quipWho = 0;
 const BONKS = ['POW!', 'SBAM!', 'BONK!', 'STOK!', 'PAF!', 'TUNF!', 'CIAF!', 'KRAK!', 'ZOT!'];
 
 function stat(name, n = 1) {
@@ -175,8 +179,9 @@ const game = {
     chase.closing = true;
     if (kind === 'conca') snd.splash(); else if (kind === 'presi') snd.caught(); else snd.crash();
     shakeAmt = kind === 'presi' ? 0.2 : 0.6;
-    quip = pick(QUIPS);
-    bubbleWho = 0;
+    quipWho = Math.random() < 0.4 ? 2 : 0;
+    quip = chase.voices[quipWho] === 'zebbi' ? pick(ZEBBI_QUIPS) : pick(QUIPS);
+    bubbleWho = quipWho;
     // se non sei finito in una buca o nel Naviglio, ti raggiungono e ti riempiono di botte
     brawlPending = kind !== 'scavo' && kind !== 'conca';
     if (!brawlPending) UI.bubble(quip.replace(/[«»]/g, ''), 2.2);
@@ -313,7 +318,7 @@ function sceneFx(k) {
   else if (k === 'scratch') { snd.stopMusic(); snd.scratch(); }
   else if (k === 'shout') { snd.startMusic(); snd.setProx(1); snd.pigeons(); bubbleWho = 0; UI.bubble('LE MIE TN, INFAME!!', 0.95); }
   else if (k === 'oops') UI.bubble('Ops… erano tarocche?', 1.0, 'bubble2');
-  else if (k === 'm3') { bubbleWho = 2; UI.bubble('Raga, apriamolo!!', 0.85); }
+  else if (k === 'm3') { bubbleWho = 2; UI.bubble(chase.voices[2] === 'zebbi' ? 'ZEBBI!! Apriamolo!!' : 'Raga, apriamolo!!', 0.85); }
 }
 function endRun(quit = false) {
   const d = Save.data;
@@ -495,7 +500,7 @@ function brawlStep(dt) {
   }
   if (ev === 'cleared') {
     player.hidden = false; player.ko = true; chase.hidden = false;
-    bubbleWho = 0; UI.bubble(quip.replace(/[«»]/g, ''), 2.6);
+    bubbleWho = quipWho; UI.bubble(quip.replace(/[«»]/g, ''), 2.6);
   }
   if (brawl.state === 'after') chase.surround(player, T);
 }
@@ -533,7 +538,15 @@ function runLogic(dt) {
   UI.danger(th > 0 ? 0.35 + 0.35 * th + Math.sin(T * 9) * 0.08 : 0);
   const prox = clamp(1 - (chase.gap - CHASE_NEAR) / (CHASE_FAR - CHASE_NEAR), 0, 1);
   snd.setProx(prox);
-  if (player.threat > 0) { bubbleNext -= dt; if (bubbleNext <= 0) { UI.bubble(pick(CHASE_LINES), 1.3); bubbleNext = 1.8; } }
+  if (player.threat > 0) {
+    bubbleNext -= dt;
+    if (bubbleNext <= 0) {
+      // parla uno a caso; il riccio, che è il più rumoroso, un po' più spesso
+      bubbleWho = Math.random() < 0.45 ? 2 : Math.random() < 0.5 ? 0 : 1;
+      UI.bubble(chase.voices[bubbleWho] === 'zebbi' ? pick(ZEBBI_LINES) : pick(CHASE_LINES), 1.3);
+      bubbleNext = 1.8;
+    }
+  }
   setRunStat('distRun', player.dist);
   setRunStat('clean', player.clean);
   // suggerimenti alle prime partite

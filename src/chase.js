@@ -17,7 +17,9 @@ export class Chase {
     for (const r of this.rigs) this.scene.remove(r.root);
     for (const s of this.shadows) this.scene.remove(s);
     this.rigs = []; this.shadows = [];
-    const specs = [...POOL.maranza].sort(() => Math.random() - 0.5).slice(0, 3);
+    const specs = [...POOL.maranza].sort(() => Math.random() - 0.5).slice(0, 2);
+    specs.push(POOL.riccio);
+    this.voices = specs.map((sp) => sp.voice || null);
     for (const sp of specs) {
       const r = makeRig(sp); this.scene.add(r.root); this.rigs.push(r);
       const sh = makeShadow(0.95); this.scene.add(sh); this.shadows.push(sh);
