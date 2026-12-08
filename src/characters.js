@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GeoBuilder, M, PRIM, capsule, capsuleMid, capsuleLo, limb, lathe, headGeo, faceZ } from './geo.js';
 import { MAT } from './materials.js';
 import { pick, randInt, chance } from './util.js';
+import { makeToonRig } from './toon/toon.js';
 
 // Personaggi costruiti con forme semplici e colori per vertice
 const SKIN = ['#f3cfae', '#e5b083', '#c98c5a', '#9a6238', '#6e4226', '#f6dcc4', '#a8714a'];
@@ -250,6 +251,8 @@ export function makeShadow(size = 0.95) {
 }
 
 export function makeRig(sp) {
+  // i protagonisti e i maranza sono scolpiti (src/toon): stesso scheletro, nuove mesh
+  if (sp.toon) return makeToonRig(sp);
   const key = JSON.stringify(sp);
   let G = GEO.get(key);
   if (!G) { G = buildGeos(sp); GEO.set(key, G); }
@@ -446,36 +449,18 @@ export function poseRide(r, t) {
 }
 
 // --------- Specifiche dei personaggi ---------
+// toon: il personaggio scolpito in src/toon/chars.js; gli altri colori servono ai campioni del negozio
 export const HEROES = [
   { id: 'rider', name: 'Il Rider', price: 0, desc: 'Consegna anche mentre scappa.',
-    spec: { skin: 2, hair: '#20160f', hairStyle: 'short', top: '#e2482d', vest: '#d9dde0', zip: '#9d2a19', pants: '#272b34', shoes: '#f3f3f3', sole: '#262626', cap: '#262626', backpack: 'cube', bpColor: '#e2482d' } },
+    spec: { toon: 'rider', skin: 2, hair: '#20160f', hairStyle: 'short', top: '#e2482d', vest: '#d9dde0', zip: '#9d2a19', pants: '#272b34', shoes: '#f3f3f3', sole: '#262626', cap: '#262626', backpack: 'cube', bpColor: '#e2482d' } },
   { id: 'studente', name: 'Lo Studente', price: 2500, desc: 'Felpa, zaino e una tesi da finire.',
-    spec: { skin: 0, hair: '#5b3a22', hairStyle: 'puff', top: '#33457a', pants: '#cbb78c', shoes: '#ffffff', sole: '#d4d4d4', backpack: 'bag', bpColor: '#3a7d5c', glasses: 'thin', hood: true } },
+    spec: { toon: 'studente', skin: 0, hair: '#5b3a22', hairStyle: 'puff', top: '#33457a', pants: '#cbb78c', shoes: '#ffffff', sole: '#d4d4d4', backpack: 'bag', bpColor: '#3a7d5c', glasses: 'thin', hood: true } },
   { id: 'bauscia', name: 'Il Bauscia', price: 7500, desc: 'Giacca, cravatta e ventiquattrore.',
-    spec: { skin: 5, hair: '#1e1a17', hairStyle: 'slick', top: '#1f2638', shirt: '#ffffff', tie: '#c0262d', pants: '#1f2638', shoes: '#1a1410', sole: '#0d0d0d', glasses: 'sun', briefcase: '#6b4524' } },
+    spec: { toon: 'bauscia', skin: 5, hair: '#1e1a17', hairStyle: 'slick', top: '#1f2638', shirt: '#ffffff', tie: '#c0262d', pants: '#1f2638', shoes: '#1a1410', sole: '#0d0d0d', glasses: 'sun', briefcase: '#6b4524' } },
   { id: 'sciura', name: 'La Sciura', price: 15000, desc: 'Pelliccia, perle e zero paura.',
-    spec: { skin: 5, hair: '#e6cf92', hairStyle: 'bun', top: '#7b5a3d', coat: true, pants: '#7b5a3d', legs: '#1b1b1b', thinLegs: true, heels: true, shoes: '#141414', pearls: true, glasses: 'sun', handbag: '#8e1f2d' } },
+    spec: { toon: 'sciura', skin: 5, hair: '#e6cf92', hairStyle: 'bun', top: '#7b5a3d', coat: true, pants: '#7b5a3d', legs: '#1b1b1b', thinLegs: true, heels: true, shoes: '#141414', pearls: true, glasses: 'sun', handbag: '#8e1f2d' } },
 ];
 
-const TUTE = ['#17171a', '#5f636b', '#eaeaea', '#1d2843', '#9c2329', '#2c3a2e', '#3b2a4f'];
-function newMaranza() {
-  const t = pick(TUTE), light = t === '#eaeaea';
-  const st = light ? '#17171a' : '#f2f2f2';
-  return {
-    skin: randInt(0, 5), hair: '#18120d', hairStyle: 'fade', top: t, zip: st, stripeTop: st, pants: t, stripePants: st,
-    shoes: '#f7f7f7', sole: pick(['#17171a', '#2a62c9', '#c62828', '#8f8f8f', '#e8b923']), shoeAccent: pick(['#17171a', '#2a62c9', '#c62828']), chunky: true,
-    cap: chance(0.82) ? pick(['#151515', '#f2f2f2', '#9c2329', '#1d2843']) : null, capBack: chance(0.35),
-    borsello: pick(['#151515', '#262626', '#3c3226']), chain: chance(0.6), brows: true,
-  };
-}
-// il maranza riccio: ricci sopra, lati rasati, e come intercalare "Zebbi"
-function newRiccio() {
-  return {
-    skin: 6, hair: '#17100b', hairStyle: 'ricci', top: '#1d2238', zip: '#f2f2f2', stripeTop: '#f2f2f2', pants: '#1d2238', stripePants: '#f2f2f2',
-    shoes: '#f7f7f7', sole: '#e8b923', shoeAccent: '#17171a', chunky: true, cap: null,
-    borsello: '#151515', chain: true, brows: true, voice: 'zebbi',
-  };
-}
 function newTiktoker() {
   const top = pick(['#ff5fa2', '#ffd23f', '#b28dff', '#5fe0c3', '#ff8a3d', '#ffffff']);
   return {
@@ -498,11 +483,12 @@ function newSoldier(i) {
   };
 }
 // gruppi limitati di varianti per non creare geometrie all'infinito
-export const POOL = { maranza: [], tiktok: [], travel: [], riccio: null, soldier: [] };
+export const POOL = { crew: [], lama: [], tiktok: [], travel: [], soldier: [] };
 export function initPools() {
+  // i tre maranza della scenetta che poi ti inseguono (il primo è quello con le TN nuove) e quelli col coltello
+  POOL.crew = [{ toon: 'capo' }, { toon: 'dj' }, { toon: 'riccio', voice: 'zebbi' }];
+  POOL.lama = [{ toon: 'lama1' }, { toon: 'lama2' }];
   for (let i = 0; i < 3; i++) POOL.soldier.push(newSoldier(i));
-  for (let i = 0; i < 7; i++) POOL.maranza.push(newMaranza());
-  POOL.riccio = newRiccio();
   for (let i = 0; i < 8; i++) POOL.tiktok.push(newTiktoker());
   for (let i = 0; i < 5; i++) POOL.travel.push(newTraveller());
 }

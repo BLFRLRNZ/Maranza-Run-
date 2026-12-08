@@ -18,8 +18,8 @@ export class Chase {
     for (const r of this.rigs) this.scene.remove(r.root);
     for (const s of this.shadows) this.scene.remove(s);
     this.rigs = []; this.shadows = [];
-    const specs = [...POOL.maranza].sort(() => Math.random() - 0.5).slice(0, 2);
-    specs.push(POOL.riccio);
+    // il Capo (quello delle TN), il DJ con la cassa e il Riccio
+    const specs = POOL.crew;
     this.voices = specs.map((sp) => sp.voice || null);
     for (const sp of specs) {
       const r = makeRig(sp); shadowize(r.root); this.scene.add(r.root); this.rigs.push(r);
@@ -110,7 +110,7 @@ export class Chase {
   }
   headPos(out, i = 0) {
     const r = this.rigs[i];
-    r.head.getWorldPosition(out); out.y += 0.35;
+    r.head.getWorldPosition(out); out.y += 0.35 + (r.bubbleDY || 0);
     return out;
   }
 }

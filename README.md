@@ -52,7 +52,8 @@ Dopo un paio di minuti il gioco è su `https://blfrlrnz.github.io/Maranza-Run-/`
 Tutto è generato nel codice, senza immagini o modelli esterni: palazzi, monumenti, personaggi, texture delle facciate e delle insegne, musica ed effetti sonori.
 
 - [Three.js](https://threejs.org) per la grafica 3D, [esbuild](https://esbuild.github.io) per creare il file unico.
-- Personaggi cartoon con testa grande, arti morbidi fatti al tornio e scarpe sagomate; gli oggetti piccoli hanno spigoli smussati e gli alberi chiome morbide.
+- I protagonisti (Rider, Studente, Bauscia, Sciura) e i maranza (il Capo con le TN, il DJ con la cassa, il Riccio e quelli col coltello) sono scolpiti nel codice come argilla, con le funzioni di distanza (SDF), e diventano mesh all'avvio, in parallelo nei worker. Hanno tutti lo stesso corpo da cartone e cambiano vestiti, faccia, capelli, scarpe e accessori; l'orlo di maglie, giacche e pelliccia segue le cosce come un tessuto. Ogni personaggio ha due livelli di dettaglio: da vicino (scenetta, negozio, rissa) e da lontano (in corsa e nel menu).
+- Passanti, tiktoker e soldati sono ancora fatti con forme semplici al tornio; gli oggetti piccoli hanno spigoli smussati e gli alberi chiome morbide.
 - Il mondo è curvo: le cose lontane scendono sotto l'orizzonte (lo fa lo shader di tutti i materiali, in `src/materials.js`). Per questo le superfici lunghe vengono suddivise in pezzi di 8 m.
 - Colori vivi con un tone mapping un po' più saturo, luce di sole calda e ombre azzurrine, antialiasing sempre attivo.
 - Ombre vere del sole: palazzi, tram e personaggi proiettano ombre sulla strada (anche loro seguono la curvatura del mondo). Se il telefono fatica, la qualità delle ombre scende da sola e al limite tornano le ombre semplici.
@@ -72,6 +73,7 @@ Tutto è generato nel codice, senza immagini o modelli esterni: palazzi, monumen
 | `src/landmarks.js` | Duomo, Galleria, Castello, Bosco Verticale, UniCredit, CityLife, piazza del Duomo |
 | `src/obstacles.js` | ostacoli e righe di ostacoli per zona |
 | `src/characters.js` | personaggi, pose e animazioni, piccioni |
+| `src/toon/` | personaggi scolpiti: forme e colori (`chars.js`), dalle SDF alle mesh (`sdf.js`, `build.js`), worker e scheletro di gioco (`toon.js`) |
 | `src/player.js`, `src/chase.js` | il giocatore e i maranza che lo inseguono |
 | `src/brawl.js` | la rissa a fumetto quando ti prendono |
 | `src/sky.js`, `src/fx.js` | nuvole, polvere, scintille, scia del monopattino e righe di velocità |

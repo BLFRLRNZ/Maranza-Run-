@@ -20,6 +20,7 @@ import { Intro, STOMP_S } from './intro.js';
 import { Brawl, FIGHT, CLEAR } from './brawl.js';
 import { makeClouds } from './sky.js';
 import { FX } from './fx.js';
+import { toonPreload } from './toon/toon.js';
 
 const DEBUG = location.hash === '#debug';
 
@@ -104,6 +105,15 @@ MAT.shadow.visible = false;
 
 // ---------- Mondo ----------
 Save.load();
+// personaggi scolpiti: prima quelli che servono subito (il tuo personaggio e i tre maranza della scenetta),
+// nel dettaglio da lontano che si costruisce in un attimo; poi i dettagli da vicino, quelli col coltello
+// e gli altri protagonisti del negozio
+const toonFirst = [(HEROES.find((h) => h.id === Save.data.sel) || HEROES[0]).spec.toon, 'capo', 'dj', 'riccio'];
+const toonBoot = toonPreload(toonFirst, 0, 1);
+toonPreload(toonFirst, 1, 0);
+toonPreload(['lama1', 'lama2'], 2, 1);
+for (const level of [1, 0]) toonPreload(HEROES.map((h) => h.spec.toon), 3, level);
+toonPreload(['lama1', 'lama2'], 4, 0);
 setLang(Save.data.lang || detectLang());
 const snd = new Sound();
 snd.setMode(Save.data.music || 'mix');
@@ -585,10 +595,10 @@ function frame(now) {
   // fumetto sopra il capo dei maranza
   chase.headPos(_v, bubbleWho); _v.project(camera);
   UI.bubbleAt((_v.x * 0.5 + 0.5) * innerWidth, (-_v.y * 0.5 + 0.5) * innerHeight, _v.z < 1 && Math.abs(_v.x) < 1.2);
-  player.rig.head.getWorldPosition(_v); _v.y += 0.38; _v.project(camera);
+  player.rig.head.getWorldPosition(_v); _v.y += 0.38 + (player.rig.bubbleDY || 0); _v.project(camera);
   UI.bubbleAt((_v.x * 0.5 + 0.5) * innerWidth, (-_v.y * 0.5 + 0.5) * innerHeight, _v.z < 1 && Math.abs(_v.x) < 1.2, 'bubble2');
   if (ambush) {
-    ambush.rigs[0].head.getWorldPosition(_v); _v.y += 0.42; bentProject(_v);
+    ambush.rigs[0].head.getWorldPosition(_v); _v.y += 0.42 + (ambush.rigs[0].bubbleDY || 0); bentProject(_v);
     UI.bubbleAt((_v.x * 0.5 + 0.5) * innerWidth, (-_v.y * 0.5 + 0.5) * innerHeight, _v.z < 1 && Math.abs(_v.x) < 1.2, 'bubble3');
   }
   if (soldier) {
@@ -722,7 +732,8 @@ function boot() {
     if (state === 'menu') refreshMenu();
   });
 }
-boot();
+// si parte quando i personaggi della scenetta sono pronti (al massimo dopo 15 secondi, per sicurezza)
+Promise.race([toonBoot, new Promise((res) => setTimeout(res, 15000))]).then(boot);
 // avvia la musica al primo tocco
 const firstTouch = () => { snd.init(); if (state === 'menu' || state === 'over') { snd.startMusic(); snd.setProx(0); } window.removeEventListener('pointerdown', firstTouch); };
 window.addEventListener('pointerdown', firstTouch);

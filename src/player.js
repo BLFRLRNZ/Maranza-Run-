@@ -32,7 +32,7 @@ export class Player {
   phone(on) {
     this.phoneOn = on;
     if (this.phoneMesh.parent) this.phoneMesh.parent.remove(this.phoneMesh);
-    if (on && this.rig) this.rig.elL.add(this.phoneMesh);
+    if (on && this.rig) { this.phoneMesh.position.y = this.rig.handDY || 0; this.rig.elL.add(this.phoneMesh); }
   }
   // posizione libera usata dalla scenetta iniziale
   stage(s, x, y, yaw) {
@@ -61,7 +61,9 @@ export class Player {
         g.quad([-0.15, 0.332, 0.483], [0.15, 0.332, 0.483], [0.15, 0.407, 0.483], [-0.15, 0.407, 0.483], [0, 0, 1], uv);
         Player.logoGeo = g.build();
       }
-      this.rig.torso.add(new THREE.Mesh(Player.logoGeo, MAT.signs));
+      const logo = new THREE.Mesh(Player.logoGeo, MAT.signs);
+      if (this.rig.logo) logo.position.fromArray(this.rig.logo);
+      this.rig.torso.add(logo);
     }
   }
   reset(seg) {

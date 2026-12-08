@@ -4,8 +4,20 @@ import fs from 'fs';
 // Crea due versioni dello stesso gioco, entrambe in un unico file HTML:
 //  - index.html (nella cartella principale): per GitHub Pages, installabile sul telefono
 //  - dist/index.html: per la pagina pubblicata su Claude (senza service worker)
+// i personaggi scolpiti si costruiscono in un worker: il suo codice finisce dentro il gioco come testo
+const wk = await build({
+  entryPoints: ['src/toon/worker.js'],
+  bundle: true,
+  minify: !process.argv.includes('--dev'),
+  format: 'iife',
+  write: false,
+  target: ['es2020', 'safari15'],
+  legalComments: 'none',
+  logLevel: 'warning',
+});
 const r = await build({
   entryPoints: ['src/main.js'],
+  define: { __TOON_WORKER__: JSON.stringify(wk.outputFiles[0].text) },
   bundle: true,
   minify: !process.argv.includes('--dev'),
   format: 'iife',

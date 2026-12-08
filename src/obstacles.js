@@ -304,8 +304,8 @@ export function mkAgguato(s, side) {
   k.position.set(side * (CURB + 0.78), 0, -(s + EDI.len / 2));
   if (side < 0) k.rotation.y = Math.PI;
   ob.mesh.add(k);
-  const r = makeRig(pick(POOL.maranza));
-  r.elR.add(makeKnife());
+  const r = makeRig(pick(POOL.lama));
+  const kn = makeKnife(); kn.position.y = r.fistDY || 0; r.elR.add(kn);
   r.root.add(makeShadow(0.9));
   ob.rigs = [r];
   ob.hideX = side * (CURB + 0.85); ob.hideS = s + EDI.len + 0.55;

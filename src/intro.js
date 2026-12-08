@@ -46,6 +46,7 @@ export class Intro {
   setup() {
     const r = this.chase.rigs[0];
     this.dirt = makeDirt(); this.dirt.position.set(0, -0.383, -0.05); this.dirt.visible = false;
+    if (r.dirt) { this.dirt.position.set(r.dirt[0], r.dirt[1], r.dirt[2]); this.dirt.rotation.x = r.dirt[3]; }
     r.knL.add(this.dirt);
     this.player.phone(true);
     this.active = false; this.t = 0; this.ev = {};
