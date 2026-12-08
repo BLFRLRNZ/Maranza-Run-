@@ -8,7 +8,16 @@ const SKIN = ['#f3cfae', '#e5b083', '#c98c5a', '#9a6238', '#6e4226', '#f6dcc4', 
 const GEO = new Map();
 let SHADOW_GEO = null;
 
-function part(fn) { const g = new GeoBuilder({ colors: true }); fn(g); return g.build(); }
+function part(fn, fix = null) { const g = new GeoBuilder({ colors: true }); g.uvFix = fix; fn(g); return g.build(); }
+// mimetica dei soldati: la stoffa usa la texture mimetica (MAT.charCamo); tutto il resto punta all'angolo bianco
+// della texture, così pelle, anfibi e basco tengono i loro colori. Le UV della stoffa stanno sotto quell'angolo.
+const CAMO_WHITE = [0.06, 0.95];
+const CLOTH = new Map();
+function clothGeo(geo) {
+  let c = CLOTH.get(geo);
+  if (!c) { c = geo.clone(); const uv = c.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * 0.8); CLOTH.set(geo, c); }
+  return c;
+}
 
 const _uq = new THREE.Quaternion(), _uy = new THREE.Vector3(0, 1, 0), _ud = new THREE.Vector3();
 // bastoncino morbido tra due punti (cuciture, cinghie, righe della tuta)
@@ -30,6 +39,9 @@ function torsoR(y) {
 }
 const SX = 1.18, SZ = 0.74;
 function buildGeos(sp) {
+  const camo = !!sp.camo, fix = camo ? CAMO_WHITE : null;
+  // stoffa: con la mimetica usa le UV vere (schiacciate sotto l'angolo bianco), altrimenti come sempre
+  const C = (g, geo, m) => { if (!camo) { g.add(geo, m); return; } g.uvFix = null; g.add(clothGeo(geo), m); g.uvFix = fix; };
   const skin = SKIN[sp.skin ?? 0];
   const top = sp.top, sleeve = sp.sleeve ?? top, pants = sp.pants;
   const bulk = sp.coat ? 1.22 : 1;
@@ -40,10 +52,10 @@ function buildGeos(sp) {
   const G = {};
   G.torso = part((g) => {
     g.color(top);
-    g.add(lathe(TORSO, 20), M(0, 0, 0, 0, 0, 0, SX * bulk, 1, SZ * bulk));
+    C(g, lathe(TORSO, 20), M(0, 0, 0, 0, 0, 0, SX * bulk, 1, SZ * bulk));
     if (sp.coat) g.add(lathe([[0, -0.36], [0.235, -0.35], [0.215, -0.2], [0.2, -0.05], [0.19, 0.1], [0, 0.12]], 26), M(0, 0, 0, 0, 0, 0, 1.15, 1, 0.92));
     g.color(pants);
-    g.add(lathe([[0, -0.11], [0.12, -0.105], [0.172, -0.06], [0.186, 0.01], [0.172, 0.09], [0, 0.1]], 20), M(0, 0, 0, 0, 0, 0, 1.07, 1, 0.8));
+    C(g, lathe([[0, -0.11], [0.12, -0.105], [0.172, -0.06], [0.186, 0.01], [0.172, 0.09], [0, 0.1]], 20), M(0, 0, 0, 0, 0, 0, 1.07, 1, 0.8));
     g.color(skin); g.add(PRIM.cyl, M(0, 0.64, 0.005, 0, 0, 0, 0.052, 0.12, 0.05));
     if (sp.zip) { g.color(sp.zip); const ys = [0.06, 0.16, 0.26, 0.36, 0.46, 0.55]; for (let i = 1; i < ys.length; i++) rod(g, onFront(0, ys[i - 1]), onFront(0, ys[i]), 0.006, 1, 0.6); }
     if (sp.stripeTop) {
@@ -81,7 +93,15 @@ function buildGeos(sp) {
       for (let k = 0; k < 13; k++) { const a = -1.3 + k * 0.217; g.add(PRIM.sphLo, M(Math.sin(a) * 0.1, 0.545 - (1.3 - Math.abs(a)) * 0.03, -Math.cos(a) * 0.082, 0, 0, 0, 0.017)); }
     }
     if (sp.hood) { g.color(top); g.add(PRIM.sph, M(0, 0.56, 0.095, 0.3, 0, 0, 0.16, 0.075, 0.1)); }
-  });
+    if (sp.pockets) {
+      g.color(sp.pocket ?? top);
+      for (const sx of [-1, 1]) { const q = onFront(sx * 0.075, 0.42); g.add(PRIM.rbox, M(q[0], q[1], q[2] + 0.004, 0, 0, 0, 0.075, 0.075, 0.022)); g.add(PRIM.rbox, M(q[0], q[1] + 0.035, q[2] - 0.006, 0, 0, 0, 0.08, 0.022, 0.024)); }
+    }
+    if (sp.belt) {
+      g.color(sp.belt); g.add(PRIM.torus, M(0, 0.072, 0, Math.PI / 2, 0, 0, 0.192, 0.146, 0.3));
+      g.color('#b9a35a'); g.add(PRIM.rbox, M(0, 0.072, -0.152, 0, 0, 0, 0.055, 0.04, 0.014));
+    }
+  }, fix);
   G.head = part((g) => {
     g.color(skin);
     g.add(headGeo());
@@ -139,6 +159,12 @@ function buildGeos(sp) {
       g.add(PRIM.halfDisc, M(0, 0.077, vz, sp.capBack ? -0.06 : 0.06, back, 0, 0.114, 0.013, 0.118));
       g.add(PRIM.sphXs, M(0, 0.175, 0.042, 0, 0, 0, 0.014));
     }
+    if (sp.beret) {
+      g.color(sp.beret);
+      g.add(PRIM.sph, M(0.02, 0.122, 0.012, -0.08, 0, -0.26, 0.138, 0.052, 0.136));
+      g.add(PRIM.torus, M(0, 0.08, 0.004, Math.PI / 2, 0, 0, 0.104, 0.108, 0.16));
+      g.color('#d9b54b'); g.add(PRIM.sphLo, M(-0.056, 0.098, -0.112, 0.25, -0.45, 0, 0.022, 0.026, 0.008));
+    }
     if (sp.glasses === 'sun') {
       g.color('#0f0f10');
       for (const sx of [-1, 1]) g.add(PRIM.sphLo, M(sx * 0.045, 0.014, -0.122, 0, sx * 0.3, 0, 0.038, 0.03, 0.012));
@@ -149,18 +175,18 @@ function buildGeos(sp) {
       for (const sx of [-1, 1]) g.add(PRIM.ring, M(sx * 0.044, 0.012, -0.123, 0, sx * 0.3, 0, 0.038, 0.042, 0.25));
       rod(g, [-0.008, 0.016, -0.126], [0.008, 0.016, -0.126], 0.0035);
     }
-  });
+  }, fix);
   // proporzioni da cartone: testa grande
   G.head.scale(1.35, 1.35, 1.35).translate(0, 0.038, 0);
   const armU = (side) => part((g) => {
     g.color(sleeve);
-    g.add(PRIM.sphLo, M(0, -0.012, 0, 0, 0, 0, 0.068 * bulk, 0.07, 0.066 * bulk));
-    g.add(limb(0.062 * bulk, 0.05 * bulk, 0.27, 0.12));
+    C(g, PRIM.sphLo, M(0, -0.012, 0, 0, 0, 0, 0.068 * bulk, 0.07, 0.066 * bulk));
+    C(g, limb(0.062 * bulk, 0.05 * bulk, 0.27, 0.12));
     if (sp.stripeTop) { g.color(sp.stripeTop); rod(g, [side * 0.066 * bulk, -0.01, 0], [side * 0.054 * bulk, -0.27, 0], 0.009, 0.5, 2.2); }
-  });
+  }, fix);
   const armF = (side) => part((g) => {
     g.color(sp.sleeve2 ?? sleeve);
-    g.add(limb(0.051 * bulk, 0.04 * bulk, 0.25, 0.12));
+    C(g, limb(0.051 * bulk, 0.04 * bulk, 0.25, 0.12));
     if (sp.stripeTop) { g.color(sp.stripeTop); rod(g, [side * 0.052 * bulk, -0.01, 0], [side * 0.042 * bulk, -0.24, 0], 0.008, 0.5, 2.2); }
     g.color(skin);
     g.add(PRIM.sphLo, M(0, -0.302, -0.004, 0, 0, 0, 0.05, 0.064, 0.037));
@@ -174,15 +200,16 @@ function buildGeos(sp) {
       g.color(sp.handbag); g.add(PRIM.rbox, M(0, -0.15, 0.02, 0, 0, 0, 0.1, 0.18, 0.26));
       g.color('#d8b25a'); g.add(PRIM.torus, M(0, -0.04, 0.02, 0, Math.PI / 2, 0, 0.07, 0.05, 0.12));
     }
-  });
+  }, fix);
   const thigh = (side) => part((g) => {
     const t = sp.coat ? 0.88 : 1;
-    g.color(pants); g.add(limb(0.092 * t, 0.068 * t, 0.42, 0.1));
+    g.color(pants); C(g, limb(0.092 * t, 0.068 * t, 0.42, 0.1));
     if (sp.stripePants) { g.color(sp.stripePants); rod(g, [side * 0.094 * t, -0.02, 0], [side * 0.072 * t, -0.42, 0], 0.009, 0.5, 2.2); }
-  });
+  }, fix);
   const shin = (side) => part((g) => {
     const t = sp.thinLegs ? 0.75 : 1;
-    g.color(sp.legs ?? pants); g.add(limb(0.068 * t, 0.048 * t, 0.37, 0.2));
+    g.color(sp.legs ?? pants); C(g, limb(0.068 * t, 0.048 * t, 0.37, 0.2));
+    if (sp.boots) { g.color(sp.shoes); g.add(PRIM.cylLo, M(0, -0.33, -0.005, 0, 0, 0, 0.058, 0.13, 0.06)); g.add(PRIM.torus, M(0, -0.268, -0.005, Math.PI / 2, 0, 0, 0.058, 0.06, 0.12)); }
     if (sp.stripePants) { g.color(sp.stripePants); rod(g, [side * 0.072 * t, -0.01, 0], [side * 0.052 * t, -0.36, 0], 0.008, 0.5, 2.2); }
     if (sp.heels) {
       g.color(sp.shoes);
@@ -207,7 +234,7 @@ function buildGeos(sp) {
         g.add(PRIM.sphXs, M(0, -0.405, 0.104, 0, 0, 0, 0.04, 0.024, 0.014));
       }
     }
-  });
+  }, fix);
   G.armUL = armU(-1); G.armUR = armU(1); G.armFL = armF(-1); G.armFR = armF(1);
   G.thighL = thigh(-1); G.thighR = thigh(1); G.shinL = shin(-1); G.shinR = shin(1);
   return G;
@@ -226,7 +253,8 @@ export function makeRig(sp) {
   const key = JSON.stringify(sp);
   let G = GEO.get(key);
   if (!G) { G = buildGeos(sp); GEO.set(key, G); }
-  const mk = (geo) => new THREE.Mesh(geo, MAT.char);
+  const mat = sp.camo ? MAT.charCamo : MAT.char;
+  const mk = (geo) => new THREE.Mesh(geo, mat);
   const root = new THREE.Group();
   const body = new THREE.Group(); root.add(body);
   const hips = new THREE.Group(); hips.position.y = 0.92; body.add(hips);
@@ -287,6 +315,30 @@ export function poseIdle(r, t) {
   r.head.rotation.set(Math.sin(t * 0.9) * 0.05, Math.sin(t * 0.6) * 0.25, 0);
   r.shL.rotation.set(0.05, 0, -0.09); r.shR.rotation.set(0.05, 0, 0.09);
   r.elL.rotation.x = 0.18; r.elR.rotation.x = 0.18;
+}
+// soldati: di guardia, saluto militare, applauso
+export function poseGuard(r, t) {
+  resetPose(r);
+  r.hipL.rotation.z = -0.06; r.hipR.rotation.z = 0.06;
+  r.torso.rotation.x = Math.sin(t * 1.3) * 0.015;
+  r.head.rotation.set(0, Math.sin(t * 0.5) * 0.35, 0);
+  r.shL.rotation.set(-0.1, 0, -0.08); r.shR.rotation.set(-0.1, 0, 0.08);
+  r.elL.rotation.x = 0.3; r.elR.rotation.x = 0.3;
+}
+export function poseSalute(r, t) {
+  resetPose(r);
+  r.hipL.rotation.z = -0.03; r.hipR.rotation.z = 0.03;
+  r.head.rotation.set(-0.04, 0, 0);
+  r.shR.rotation.set(1.825, 0.436, 0.176); r.elR.rotation.x = 1.7;
+  r.shL.rotation.set(0.02, 0, -0.06); r.elL.rotation.x = 0.06;
+}
+export function poseClap(r, t) {
+  resetPose(r);
+  const k = Math.abs(Math.sin(t * 8));
+  r.torso.rotation.x = 0.04;
+  r.head.rotation.set(0.08, Math.sin(t * 2) * 0.12, 0);
+  r.shL.rotation.set(1.05, 0, 0.3 + 0.22 * k); r.shR.rotation.set(1.05, 0, -0.3 - 0.22 * k);
+  r.elL.rotation.x = 1.25; r.elR.rotation.x = 1.25;
 }
 export function poseAngry(r, t) {
   resetPose(r);
@@ -438,9 +490,17 @@ function newTraveller() {
     coat: chance(0.4), glasses: chance(0.3) ? 'thin' : null,
   };
 }
+// soldati della postazione: mimetica, basco, anfibi, cinturone
+function newSoldier(i) {
+  return {
+    skin: [1, 4, 0][i % 3], hair: '#17110c', hairStyle: 'fade', top: '#ffffff', pants: '#ffffff', pocket: '#5c673b',
+    shoes: '#1d1b18', sole: '#0e0e0e', boots: true, camo: true, beret: '#161616', belt: '#2f2c23', pockets: true, brows: i === 1,
+  };
+}
 // gruppi limitati di varianti per non creare geometrie all'infinito
-export const POOL = { maranza: [], tiktok: [], travel: [], riccio: null };
+export const POOL = { maranza: [], tiktok: [], travel: [], riccio: null, soldier: [] };
 export function initPools() {
+  for (let i = 0; i < 3; i++) POOL.soldier.push(newSoldier(i));
   for (let i = 0; i < 7; i++) POOL.maranza.push(newMaranza());
   POOL.riccio = newRiccio();
   for (let i = 0; i < 8; i++) POOL.tiktok.push(newTiktoker());

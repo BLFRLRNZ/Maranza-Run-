@@ -4,7 +4,7 @@ import { MAT } from './materials.js';
 import { SIGN, signUV } from './textures.js';
 import { LANE_W, HW, CURB } from './config.js';
 import { rand, pick, chance, weighted } from './util.js';
-import { makeRig, POOL, poseDance, poseFilm, poseIdle, poseFall, poseAngry, poseKnifeReady, poseLeap, poseStab, makeKnife, makePigeon, updatePigeon, flyPigeon, makeShadow } from './characters.js';
+import { makeRig, POOL, poseDance, poseFilm, poseIdle, poseFall, poseAngry, poseKnifeReady, poseLeap, poseStab, poseGuard, poseSalute, poseClap, poseShock, makeKnife, makePigeon, updatePigeon, flyPigeon, makeShadow } from './characters.js';
 import { Buckets, METRO_H, stopSign } from './city.js';
 
 // Ostacoli: geometrie modello create una volta e riusate
@@ -180,6 +180,42 @@ const suitcaseParts = () => tpl('suitcase', (B) => {
   p.color('#1a1a1a'); p.add(PRIM.box, M(0, 0.85, 0.08, 0, 0, 0, 0.3, 0.04, 0.03)); for (const x of [-0.14, 0.14]) p.add(PRIM.box, M(x, 0.75, 0.08, 0, 0, 0, 0.02, 0.22, 0.02));
 });
 let STICK_GEO = null;
+// postazione dei soldati: gazebo con telo mimetico, balza con lo stemma, tavolino con radio e thermos,
+// bandierina sull'angolo verso il centro della strada (side: da che parte della via sta il gazebo)
+const presidioParts = (side) => tpl('presidio' + side, (B) => {
+  const p = B.get(MAT.prop), cm = B.get(MAT.camo), em = B.get(MAT.emblem);
+  const E = 1.12, H = 2.2, L = 1.04;
+  p.color('#3b4330');
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    p.add(PRIM.cylLo, M(sx * L, H / 2, sz * L, 0, 0, 0, 0.032, H, 0.032));
+    p.add(PRIM.cylLo, M(sx * L, 0.02, sz * L, 0, 0, 0, 0.09, 0.04, 0.09));
+  }
+  p.box(-L, H - 0.06, L - 0.02, L, H, L + 0.02, 'ny pz nz'); p.box(-L, H - 0.06, -L - 0.02, L, H, -L + 0.02, 'ny pz nz');
+  p.box(-L - 0.02, H - 0.06, -L, -L + 0.02, H, L, 'ny px nx'); p.box(L - 0.02, H - 0.06, -L, L + 0.02, H, L, 'ny px nx');
+  // telo a piramide
+  cm.add(PRIM.cone4, M(0, H + 0.3, 0, 0, Math.PI / 4, 0, E * Math.SQRT2, 0.6, E * Math.SQRT2));
+  // balza con lo stemma sui quattro lati
+  const V0 = H - 0.3, V1 = H + 0.005;
+  em.quad([-E, V0, E], [E, V0, E], [E, V1, E], [-E, V1, E], [0, 0, 1], [0, 0, 1, 1]);
+  em.quad([E, V0, -E], [-E, V0, -E], [-E, V1, -E], [E, V1, -E], [0, 0, -1], [0, 0, 1, 1]);
+  em.quad([E, V0, E], [E, V0, -E], [E, V1, -E], [E, V1, E], [1, 0, 0], [0, 0, 1, 1]);
+  em.quad([-E, V0, -E], [-E, V0, E], [-E, V1, E], [-E, V1, -E], [-1, 0, 0], [0, 0, 1, 1]);
+  // tavolino pieghevole in fondo, con radio da campo e thermos
+  p.color('#7b7b6a'); p.box(-0.55, 0.72, -0.86, 0.55, 0.76, -0.36, 'py ny pz nz px nx');
+  p.color('#34342f'); for (const sx of [-0.5, 0.5]) for (const sz of [-0.8, -0.42]) p.add(PRIM.cylLo, M(sx, 0.36, sz, 0, 0, 0, 0.017, 0.72, 0.017));
+  p.color('#4b5334'); p.add(PRIM.rbox, M(-0.22, 0.86, -0.62, 0, 0.25, 0, 0.32, 0.2, 0.18));
+  p.color('#1e1e1e'); p.add(PRIM.cylLo, M(-0.33, 1.12, -0.64, 0, 0, 0.12, 0.008, 0.34, 0.008)); p.add(PRIM.sphXs, M(-0.13, 0.9, -0.52, 0, 0, 0, 0.025));
+  p.color('#9aa1a6'); p.add(PRIM.cyl, M(0.26, 0.89, -0.56, 0, 0, 0, 0.05, 0.25, 0.05));
+  p.color('#2a2a2a'); p.add(PRIM.cylLo, M(0.26, 1.03, -0.56, 0, 0, 0, 0.056, 0.04, 0.056));
+  // bandierina tricolore su un'asta all'angolo in fondo, dal lato del centro strada
+  const fx = -side * L;
+  p.color('#3b4330'); p.add(PRIM.cylLo, M(fx, H + 0.55, -L, 0, 0, 0, 0.016, 1.1, 0.016)); p.add(PRIM.sphXs, M(fx, H + 1.12, -L, 0, 0, 0, 0.03));
+  [['#1f8a4c', 0], ['#f4f2ea', 1], ['#cf2a3a', 2]].forEach(([col, k]) => {
+    p.color(col);
+    const a = fx - side * (0.02 + k * 0.15), b = a - side * 0.15;
+    p.box(Math.min(a, b), H + 0.78, -L - 0.006, Math.max(a, b), H + 1.06, -L + 0.006, 'pz nz py ny px nx');
+  });
+});
 function stickMesh() {
   if (!STICK_GEO) {
     const B = new Buckets(); const p = B.get(MAT.prop);
@@ -355,6 +391,21 @@ export function mkViaggiatore(s, lane) {
   ob.boxes.push({ x0: LX(lane) - 0.75, x1: LX(lane) + 0.8, s0: s - 0.4, s1: s + 0.4, y0: 0, y1: 1.85, soft: true });
   return ob;
 }
+// postazione dei soldati su una corsia laterale: due soldati davanti al gazebo, rivolti verso chi arriva
+export function mkPresidio(s, lane) {
+  const side = lane > 0 ? 1 : -1;
+  const ob = base('presidio', s, { soft: true, lane, side });
+  ob.mesh = new THREE.Group(); ob.mesh.add(inst(presidioParts(side)));
+  const pool = POOL.soldier, i0 = Math.floor(Math.random() * pool.length);
+  const a = makeRig(pool[i0]), b = makeRig(pool[(i0 + 1) % pool.length]);
+  a.root.position.set(-side * 0.45, 0, 1.0); a.root.rotation.y = Math.PI - side * 0.45;
+  b.root.position.set(side * 0.5, 0, 0.7); b.root.rotation.y = Math.PI - side * 0.2;
+  for (const r of [a, b]) { r.root.add(makeShadow(0.9)); ob.mesh.add(r.root); poseGuard(r, 0); }
+  ob.rigs = [a, b]; ob.speaker = a;
+  ob.mesh.position.set(LX(lane), 0, -s);
+  ob.boxes.push({ x0: LX(lane) - 1.08, x1: LX(lane) + 1.08, s0: s - 1.35, s1: s + 1.15, y0: 0, y1: 2.6, soft: true });
+  return ob;
+}
 export function mkSaracinesca(s) {
   const ob = base('saracinesca', s, { hard: true, high: true });
   ob.mesh = inst(saracinescaParts()); ob.mesh.position.z = -s;
@@ -456,6 +507,13 @@ export function updateObstacle(ob, dt, t, ctx) {
       if (!ob.done && ctx.sameSeg && ctx.ps > ob.sLand + 1.4) { ob.done = true; b.s0 = b.s1 = -999; if (!ob.hit) ctx.events.push({ type: 'agguatoOk', ob }); }
       if (ob.done) { R.rotation.y = 0; poseAngry(r, t); } else poseStab(r, t);
     }
+  } else if (ob.kind === 'presidio') {
+    const [a, b] = ob.rigs, d = ob.s - ctx.ps;
+    // parlano quando il giocatore arriva nella loro via (circa un secondo e mezzo prima di passargli accanto)
+    if (!ob.spoke && ctx.sameSeg && d > 2 && d < Math.max(24, ctx.v * 1.7)) { ob.spoke = true; ctx.events.push({ type: 'soldati', ob }); }
+    if (ob.knocked) { ob.kT += dt; if (ob.kT < 1.6) { poseShock(a, t); poseShock(b, t); return; } }
+    if (ob.spoke && ctx.sameSeg && d > -4) { poseClap(a, t + ob.s); poseSalute(b, t); }
+    else { poseGuard(a, t + ob.s); poseGuard(b, t + ob.s + 2.1); }
   } else if (ob.kind === 'piccioni') {
     for (const p of ob.birds) updatePigeon(p, dt);
     if (!ob.flown && ctx.sameSeg && ob.s - ctx.ps < 10 && ob.s - ctx.ps > -2) {
@@ -467,6 +525,8 @@ export function updateObstacle(ob, dt, t, ctx) {
   }
 }
 export function knock(ob, speed) {
+  // i soldati non volano via: fanno un salto per lo spavento
+  if (ob.kind === 'presidio') { ob.knocked = true; ob.kT = 0; return; }
   if (ob.kind === 'tiktok' || ob.kind === 'viaggiatore' || ob.kind === 'balletto' || ob.kind === 'agguato') {
     ob.knocked = true;
     for (const r of ob.rigs) poseFall(r, 0.5);
@@ -478,10 +538,10 @@ export function knock(ob, speed) {
 
 // ---------- Righe di ostacoli ----------
 export const PATTERNS = {
-  centro: [['scooter', 3], ['scooter2', 2], ['transenna', 2], ['cantiere', 2], ['ponteggio', 2], ['scavo', 1.4], ['tram', 2.2], ['tiktok', 2], ['balletto', 1.2], ['dehors', 1.5], ['piccioni', 1.3], ['combo', 2], ['agguato', 1.4]],
-  navigli: [['dehors', 3], ['bici', 2], ['tiktok', 2], ['balletto', 1.3], ['conca', 2], ['scooter', 1.4], ['transenna', 1], ['combo', 1.6], ['ponteggio', 1], ['agguato', 1.2]],
+  centro: [['scooter', 3], ['scooter2', 2], ['transenna', 2], ['cantiere', 2], ['ponteggio', 2], ['scavo', 1.4], ['tram', 2.2], ['tiktok', 2], ['balletto', 1.2], ['dehors', 1.5], ['piccioni', 1.3], ['combo', 2], ['agguato', 1.4], ['presidio', 1.6]],
+  navigli: [['dehors', 3], ['bici', 2], ['tiktok', 2], ['balletto', 1.3], ['conca', 2], ['scooter', 1.4], ['transenna', 1], ['combo', 1.6], ['ponteggio', 1], ['agguato', 1.2], ['presidio', 1]],
   metro: [['viaggiatore', 3], ['saracinesca', 2], ['lavori', 2], ['tiktok', 1.5], ['transenna', 1.5], ['combo', 1.2], ['balletto', 0.6]],
-  moderno: [['scooter', 2], ['scooter2', 2], ['fioriera', 2], ['tiktok', 2.5], ['balletto', 1.5], ['cantiere', 1.5], ['ponteggio', 1.5], ['scavo', 1], ['combo', 2], ['agguato', 1.4]],
+  moderno: [['scooter', 2], ['scooter2', 2], ['fioriera', 2], ['tiktok', 2.5], ['balletto', 1.5], ['cantiere', 1.5], ['ponteggio', 1.5], ['scavo', 1], ['combo', 2], ['agguato', 1.4], ['presidio', 1.5]],
   galleria: [['tiktok', 3], ['balletto', 2], ['dehors', 2.2], ['piccioni', 1.6], ['scooter', 1.4], ['transenna', 1], ['combo', 1.5]],
 };
 const L3 = [-1, 0, 1];
@@ -542,6 +602,7 @@ export function makeRow(zone, s, diff, prevCenterUntil, opt = {}) {
     }
     case 'balletto': row.obs.push(mkBalletto(s)); row.free = []; row.len = 1.2; row.dance = true; break;
     case 'dehors': { const l = chance(0.5) ? -1 : 1; row.obs.push(mkDehors(s, l)); row.free = others(l); row.len = 3.8; break; }
+    case 'presidio': { const l = chance(0.5) ? -1 : 1; row.obs.push(mkPresidio(s, l)); row.free = others(l); row.len = 3; break; }
     case 'piccioni': { const lanes = chance(0.5) ? [lane] : (chance(0.5) ? [-1, 0] : [0, 1]); row.obs.push(mkPiccioni(s, lanes)); row.free = L3; row.len = 2.4; break; }
     case 'bici': row.obs.push(mkBici(s, lane)); row.free = others(lane); row.arcLane = lane; row.len = 1.8; break;
     case 'fioriera': { row.obs.push(mkFioriera(s, lane)); row.free = others(lane); row.arcLane = lane; row.len = 2; if (diff > 0.3 && chance(0.5)) { const l2 = pick(others(lane)); row.obs.push(mkFioriera(s, l2)); row.free = L3.filter((l) => l !== lane && l !== l2); } break; }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { HW, D, FOOT, CURB, FWD, yawOf, turnDir, AHEAD, LANE_W, SPEED_START, SPEED_MAX, ACCEL } from './config.js';
 import { ZONES, ZONE_ORDER } from './zones.js';
-import { Buckets, sidewalks, strip, cutRanges, cableLamps, tramRails, bufferStop, stopSign, fillSide, canalSide, tunnel, metroDecor, metroPortal, junctionEnd, tree, bench, sideFrame, NAVIGLI_SIGNS } from './city.js';
+import { Buckets, sidewalks, strip, cutRanges, cableLamps, lampione, tramRails, bufferStop, stopSign, fillSide, canalSide, tunnel, metroDecor, metroPortal, junctionEnd, tree, bench, sideFrame, NAVIGLI_SIGNS } from './city.js';
 import { duomo, castello, galleria, boscoVerticale, unicredit, hadid, startPiazza } from './landmarks.js';
 import { makeRow, updateObstacle, mkPiccioni, tramFromTunnel, LX } from './obstacles.js';
 import { makePowerMesh } from './pickups.js';
@@ -237,13 +237,10 @@ export class Track {
         pr.color('#d3cfc6'); pr.add(PRIM.cyl, M(side * (CURB + 0.45), 0.4, -s, 0, 0, 0, 0.36, 0.5, 0.36)); pr.add(PRIM.hemi, M(side * (CURB + 0.45), 0.65, -s, 0, 0, 0, 0.36, 0.3, 0.36));
       }
     } else if (seg.zone === 'navigli') {
-      cableLamps(B, sideS, sideE, 26, false);
-      const gl = B.get(MAT.glow);
-      for (let s = sideS + 8; s < sideE - 4; s += 18) {
+      // lampioni in ghisa dal lato dei palazzi (quelli dell'alzaia li mette canalSide, tra gli alberi)
+      for (let s = sideS + 12; s < sideE - 5; s += 22) {
         const side = -seg.canal;
-        if (!freeAt(side, s)) continue;
-        pr.color('#2b2b2b'); pr.add(PRIM.cylLo, M(side * (CURB + 0.5), 2, -s, 0, 0, 0, 0.07, 4, 0.07));
-        gl.color('#ffd89a'); gl.add(PRIM.sphLo, M(side * (CURB + 0.5), 4.15, -s, 0, 0, 0, 0.22)); B.halo(side * (CURB + 0.5), 4.15, -s, 3.0);
+        if (freeAt(side, s)) lampione(B, side * (CURB + 0.5), s);
       }
     } else if (seg.zone === 'moderno') {
       for (let s = sideS + 7; s < sideE - 5; s += rand(13, 18)) for (const side of [-1, 1]) {

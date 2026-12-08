@@ -71,6 +71,7 @@ export function initMaterials() {
   const L = (o) => new THREE.MeshLambertMaterial(o);
   MAT.prop = L({ vertexColors: true });
   MAT.char = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 24, specular: 0x2a2a2a });
+  MAT.charCamo = new THREE.MeshPhongMaterial({ vertexColors: true, map: TEX.camoCloth, shininess: 16, specular: 0x1c1c1c });
   MAT.glow = new THREE.MeshBasicMaterial({ vertexColors: true });
   for (const k of Object.keys(FACADE)) {
     const t = facadeTextures(k);
@@ -103,14 +104,18 @@ export function initMaterials() {
   MAT.graffiti = L({ map: TEX.graffiti, alphaTest: 0.45, alphaToCoverage: true });
   // aloni delle luci: punti additivi con la dimensione per punto (attributo hsize)
   MAT.halo = new THREE.PointsMaterial({ map: TEX.glow, size: 1, sizeAttenuation: true, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.2 });
+  // gazebo dei soldati: telo mimetico e balza con lo stemma
+  MAT.camo = L({ map: TEX.camo });
+  MAT.emblem = L({ map: TEX.emblem, side: THREE.DoubleSide });
   // scia luminosa del monopattino: nastro additivo con trasparenza per vertice
   MAT.trail = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
   MAT.skyline = new THREE.MeshBasicMaterial({ map: TEX.skyline, transparent: true, depthWrite: false, fog: false, color: 0x9fb0c4, opacity: 0.75, side: THREE.BackSide });
   // chi fa ombra e chi la riceve: i palazzi fanno ombra sulla strada, i pavimenti la ricevono soltanto
-  for (const k of ['prop', 'char', 'brick', 'galleria', 'duomo', 'tramSide', 'tramFront', 'metroWall']) if (MAT[k]) flag(MAT[k], true, true, k === 'brick' || k === 'galleria' || k === 'duomo' || k === 'metroWall');
+  for (const k of ['prop', 'char', 'charCamo', 'brick', 'galleria', 'duomo', 'tramSide', 'tramFront', 'metroWall']) if (MAT[k]) flag(MAT[k], true, true, k === 'brick' || k === 'galleria' || k === 'duomo' || k === 'metroWall');
   for (const f of [...Object.values(MAT.facade), ...Object.values(MAT.groundFloor)]) flag(f, true, true, true);
   for (const k of ['pave', 'lastre', 'sidewalk', 'terrazzo', 'mosaic', 'dirt', 'water', 'fence', 'rail', 'signs', 'graffiti']) if (MAT[k]) flag(MAT[k], false, true);
   if (MAT.metroCeil) flag(MAT.metroCeil, true, false, true);
+  flag(MAT.camo, true, true, true); flag(MAT.emblem, true, true, true);
   // tutto il mondo si curva, tranne lo skyline sullo sfondo
   for (const [k, m] of Object.entries(MAT)) {
     if (k === 'skyline') continue;
@@ -122,6 +127,6 @@ export function initMaterials() {
       continue;
     }
     if (k === 'facade' || k === 'groundFloor') { for (const f of Object.values(m)) bend(f); continue; }
-    bend(m, k === 'char' || k === 'coin');
+    bend(m, k === 'char' || k === 'charCamo' || k === 'coin');
   }
 }

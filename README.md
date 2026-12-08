@@ -19,6 +19,7 @@ In piazza del Duomo pesti per sbaglio le TN nuove a un maranza: lui e i suoi ami
 - Se passi accanto a un tiktoker senza toccarlo diventi virale: per qualche secondo le monete valgono doppio.
 - I tram escono dalle gallerie in fondo alle vie e ti vengono incontro sui binari: quando senti la campanella, spostati di corsia. Vicino al Duomo le rotaie partono da un capolinea.
 - Occhio alle edicole: dietro può nascondersi un maranza col coltello che salta nella tua corsia. La corsia dalla parte opposta all'edicola è sempre libera; il panettone e il monopattino lo buttano giù.
+- Sulle corsie laterali ogni tanto c'è una postazione dei soldati: un gazebo mimetico con lo stemma e due soldati che applaudono e salutano, convinti che tu e i maranza stiate facendo jogging. Se ci sbatti contro inciampi.
 - Bonus: monopattino (turbo, salta gli ostacoli e gira da solo), panettone (scudo), abbonamento (calamita per le monete).
 - Con le monete si sbloccano il Rider, lo Studente, il Bauscia e la Sciura. Ci sono missioni e record.
 
@@ -27,7 +28,7 @@ In piazza del Duomo pesti per sbaglio le TN nuove a un maranza: lui e i suoi ami
 Le zone si alternano mentre corri:
 
 - **Centro e Duomo**: pavé, tram arancioni che escono dalle gallerie, Galleria Vittorio Emanuele, Castello Sforzesco.
-- **Navigli**: canale, ringhiere, dehors e conche da saltare, al tramonto.
+- **Navigli**: canale, ringhiere, lampioni in ghisa con la lanterna, dehors e conche da saltare, al tramonto.
 - **Metro M1**: corridoi piastrellati, saracinesche da superare in scivolata, viaggiatori con il trolley.
 - **Porta Nuova**: grattacieli di vetro, Bosco Verticale, torre UniCredit, torre storta di CityLife.
 

@@ -365,6 +365,43 @@ export function bench(b, x, s, rot) {
   b.color('#2b2b2b'); for (const k of [-0.65, 0.65]) b.add(PRIM.box, M(x + Math.cos(rot) * k, 0.24, -s - Math.sin(rot) * k, 0, rot, 0, 0.08, 0.48, 0.4));
 }
 
+// lampione in ghisa con lanterna (Navigli): zoccolo, fusto con anelli, lanterna esagonale con montanti e tettuccio
+let LANTERN = null, LANTERN_ROOF = null;
+const _lq = new THREE.Quaternion(), _le = new THREE.Euler(0, 0, 0, 'YXZ'), _lp = new THREE.Vector3(), _ls = new THREE.Vector3();
+export function lampione(B, x, s) {
+  if (!LANTERN) {
+    LANTERN = new THREE.CylinderGeometry(1, 0.7, 1, 6);
+    LANTERN.userData.shade = (px, py) => 1.1 - 0.3 * (py + 0.5);
+    LANTERN_ROOF = new THREE.ConeGeometry(1, 1, 6);
+  }
+  const pr = B.get(MAT.prop), gl = B.get(MAT.glow), z = -s;
+  const iron = '#27302b', iron2 = '#3a463f';
+  pr.color(iron);
+  pr.add(PRIM.cyl, M(x, 0.16, z, 0, 0, 0, 0.2, 0.32, 0.2));
+  pr.add(PRIM.trunk, M(x, 0.62, z, 0, 0, 0, 0.15, 0.6, 0.15));
+  pr.color(iron2); pr.add(PRIM.cylLo, M(x, 0.95, z, 0, 0, 0, 0.115, 0.07, 0.115));
+  pr.color(iron); pr.add(PRIM.cylLo, M(x, 2.45, z, 0, 0, 0, 0.062, 2.9, 0.062));
+  pr.color(iron2); pr.add(PRIM.cylLo, M(x, 2.25, z, 0, 0, 0, 0.088, 0.06, 0.088));
+  pr.add(PRIM.cylLo, M(x, 3.9, z, 0, 0, 0, 0.11, 0.08, 0.11));
+  pr.color(iron); pr.add(PRIM.cone, M(x, 4.03, z, Math.PI, 0, 0, 0.165, 0.18, 0.165));
+  // lanterna accesa
+  const R = 0.23, y0 = 4.12, H = 0.46;
+  gl.color('#ffe2a6'); gl.add(LANTERN, M(x, y0 + H / 2, z, 0, 0, 0, R * 0.97, H, R * 0.97));
+  // montanti inclinati come i fianchi della lanterna
+  pr.color(iron);
+  const phi = Math.atan2(R * 0.3, H), len = Math.hypot(R * 0.3, H);
+  for (let k = 0; k < 6; k++) {
+    const th = k * Math.PI / 3;
+    _le.set(phi, th, 0); _lq.setFromEuler(_le);
+    pr.add(PRIM.box, new THREE.Matrix4().compose(_lp.set(x + Math.sin(th) * R * 0.85, y0 + H / 2, z + Math.cos(th) * R * 0.85), _lq, _ls.set(0.026, len, 0.026)));
+  }
+  pr.add(PRIM.cylLo, M(x, y0 + 0.01, z, 0, 0, 0, R * 0.74, 0.04, R * 0.74));
+  pr.add(PRIM.cylLo, M(x, y0 + H + 0.015, z, 0, 0, 0, R * 1.06, 0.045, R * 1.06));
+  pr.add(LANTERN_ROOF, M(x, y0 + H + 0.15, z, 0, 0, 0, R * 1.32, 0.25, R * 1.32));
+  pr.add(PRIM.sphXs, M(x, y0 + H + 0.31, z, 0, 0, 0, 0.045));
+  B.halo(x, y0 + H / 2, z, 3.0);
+}
+
 // ---- Naviglio ----
 export function canalSide(B, side, sA, sB, zone) {
   const e = HW, far = HW + 7, wy = -1.25;
@@ -394,8 +431,15 @@ export function canalSide(B, side, sA, sB, zone) {
     building(B, fr, w, pick(zone.facades), randInt(zone.floors[0], zone.floors[1]), { depth: FOOT - far - 1.4, signs: true, signSet: NAVIGLI_SIGNS });
     s += w;
   }
-  const tb = B.get(MAT.prop);
-  for (let t = sA + rand(3, 8); t < sB - 3; t += rand(10, 15)) tree(tb, side * 4.65, t, rand(5, 6.5), 0.9);
+  const tb = B.get(MAT.prop), trees = [];
+  for (let t = sA + rand(3, 8); t < sB - 3; t += rand(10, 15)) { tree(tb, side * 4.65, t, rand(5, 6.5), 0.9); trees.push(t); }
+  // lampioni sull'alzaia, nel filare, a metà tra un albero e l'altro (circa uno ogni due alberi)
+  const stops = [sA, ...trees, sB];
+  let lastLamp = -1e9;
+  for (let i = 1; i < stops.length; i++) {
+    const m = (stops[i - 1] + stops[i]) / 2;
+    if (stops[i] - stops[i - 1] >= 7 && m - lastLamp >= 18 && m > sA + 3 && m < sB - 3) { lampione(B, side * 4.65, m); lastLamp = m; }
+  }
   for (let t = sA + rand(20, 40); t < sB - 10; t += rand(45, 65)) {
     pr.color('#7c8288');
     pr.box(x0, -0.05, -t - 1.2, x1, 0.22, -t + 1.2, 'py ny pz nz');

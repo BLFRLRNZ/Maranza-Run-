@@ -159,6 +159,21 @@ const DEATH = {
 };
 const AMBUSH_LINES = ['Fermo lì, infame!', 'Dove c***o vai?', 'Oh! Vieni qua, sfigato!', 'Ti buco, fra!', 'Mo\u2019 ti sistemo!'];
 let ambush = null;
+// i soldati della postazione pensano che tu e i maranza stiate facendo jogging
+const SOLDIER_LINES = ['Che bravi questi ragazzi, fanno jogging!', 'Bravi ragazzi, tenetevi in forma!', 'Guarda che bravi, tutti a correre!', 'Ah, la corsetta della sera!', 'Aspetta gli amici, dai!', 'Che fiato, questi ragazzi!', 'Bravi! Allenamento di gruppo?', 'Mens sana in corpore sano!'];
+const SOLDIER_OOPS = ['Ehi, piano col jogging!', 'Occhio, campione!', 'Tutto a posto? Bevi un goccio d\u2019acqua!'];
+let soldier = null, soldierN = 0, soldierLast = '';
+function soldierSay(ob, lines, dur) {
+  let l = soldierN++ === 0 ? lines[0] : pick(lines);
+  if (l === soldierLast) l = pick(lines);
+  soldierLast = l; soldier = ob; UI.bubble(l, dur, 'bubble4');
+}
+// posizione a schermo di un punto del mondo curvo (le cose lontane scendono sotto l'orizzonte)
+function bentProject(v) {
+  const dx = v.x - camera.position.x, dz = v.z - camera.position.z;
+  v.y -= CURVE.value * (dx * dx + dz * dz);
+  return v.project(camera);
+}
 // la rissa quando ti prendono
 scene.add(camera); // le righe di velocità sono figlie della telecamera
 const fx = new FX(scene, camera);
@@ -208,6 +223,7 @@ const game = {
       case 'stumble':
         snd.stumble(); shakeAmt = 0.35; bubbleNext = 0; feetDust(9, 0.7, 0.2, -0.4);
         if (data && (data.kind === 'tiktok' || data.kind === 'balletto')) UI.toast('«Ehi! Il mio video!»', '#ff4fa0', 1.4);
+        if (data && data.kind === 'presidio') soldierSay(data, SOLDIER_OOPS, 1.8);
         break;
       case 'shield': snd.shield(); UI.toast('Il panettone ti ha salvato!', '#f2b23a', 1.8); stat('shields'); break;
       case 'smash': snd.smash(); feetDust(8, 0.8, 0.22, -1.0); fx.sparks(player.wx + fwdX() * 1.0, 1.0, player.wz + fwdZ() * 1.0, 10, '#fff3b0', 4); break;
@@ -302,7 +318,7 @@ const handlers = {
     worldFresh = false;
     UI.show(null); UI.hud(false); UI.resetHUD(); UI.bars(true); UI.skip(true);
     state = 'scene'; camBlend = 1; blendSrc = null;
-    runCoins = 0; viral = 0; doneThisRun = []; bubbleNext = 2.5; tutT = 0; ambush = null; fx.clear();
+    runCoins = 0; viral = 0; doneThisRun = []; bubbleNext = 2.5; tutT = 0; ambush = null; soldier = null; fx.clear();
     missions.startRun();
     player.locked = true;
     snd.startMusic(); snd.setProx(0);
@@ -495,6 +511,7 @@ function frame(now) {
       }
       if (e.type === 'agguatoOk' && state === 'run') stat('agguati');
       if (e.type === 'pigeons') { snd.pigeons(); stat('pigeons'); }
+      if (e.type === 'soldati' && state === 'run') soldierSay(e.ob, SOLDIER_LINES, 2.6);
     }
     if (state === 'run') runLogic(dt);
     else {
@@ -540,8 +557,12 @@ function frame(now) {
   player.rig.head.getWorldPosition(_v); _v.y += 0.38; _v.project(camera);
   UI.bubbleAt((_v.x * 0.5 + 0.5) * innerWidth, (-_v.y * 0.5 + 0.5) * innerHeight, _v.z < 1 && Math.abs(_v.x) < 1.2, 'bubble2');
   if (ambush) {
-    ambush.rigs[0].head.getWorldPosition(_v); _v.y += 0.42; _v.project(camera);
+    ambush.rigs[0].head.getWorldPosition(_v); _v.y += 0.42; bentProject(_v);
     UI.bubbleAt((_v.x * 0.5 + 0.5) * innerWidth, (-_v.y * 0.5 + 0.5) * innerHeight, _v.z < 1 && Math.abs(_v.x) < 1.2, 'bubble3');
+  }
+  if (soldier) {
+    soldier.speaker.head.getWorldPosition(_v); _v.y += 0.48; bentProject(_v);
+    UI.bubbleAt((_v.x * 0.5 + 0.5) * innerWidth, (-_v.y * 0.5 + 0.5) * innerHeight, _v.z < 1 && Math.abs(_v.x) < 1.2, 'bubble4');
   }
   CAMPOS.value.copy(camera.position); placeSun(); clouds.update(camera.position, T);
   renderer.render(scene, camera);

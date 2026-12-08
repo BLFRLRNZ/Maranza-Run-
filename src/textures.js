@@ -574,6 +574,86 @@ function paintSkyline() {
   return mkTex(c, { repeat: true });
 }
 
+// telo mimetico (si ripete senza cuciture): verde oliva con macchie sabbia, verde scuro, marrone e quasi nero
+function paintCamo() {
+  const S = 256, c = cv(S, S), x = c.getContext('2d');
+  x.fillStyle = '#69734a'; x.fillRect(0, 0, S, S);
+  const cols = ['#8d8a5e', '#47522f', '#6b5639', '#2c3221'];
+  for (const [ci, n, r0, r1] of [[0, 8, 16, 30], [1, 11, 14, 28], [2, 9, 11, 24], [3, 11, 6, 13]]) {
+    x.fillStyle = cols[ci];
+    for (let k = 0; k < n; k++) {
+      const cx = Math.random() * S, cy = Math.random() * S;
+      const bl = Array.from({ length: 4 + Math.floor(Math.random() * 4) }, () => [(Math.random() - 0.5) * r1 * 1.8, (Math.random() - 0.5) * r1, r0 + Math.random() * (r1 - r0)]);
+      for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
+        x.beginPath();
+        for (const [dx, dy, r] of bl) { x.moveTo(cx + ox + dx + r * 0.62, cy + oy + dy); x.ellipse(cx + ox + dx, cy + oy + dy, r * 0.62, r * 0.42, Math.random() * 3, 0, Math.PI * 2); }
+        x.fill();
+      }
+    }
+  }
+  speckle(x, S, S, 10);
+  return mkTex(c, { repeat: true });
+}
+// stoffa mimetica delle divise: macchie più piccole; l'angolo in alto a sinistra resta bianco
+// (lì puntano pelle, anfibi e basco, che così tengono il loro colore)
+function paintCamoCloth() {
+  const S = 256, c = cv(S, S), x = c.getContext('2d');
+  x.fillStyle = '#66704a'; x.fillRect(0, 0, S, S);
+  const cols = ['#8e8a60', '#454f2e', '#6a553a', '#2b3020'];
+  for (const [ci, n, r0, r1] of [[0, 12, 9, 17], [1, 16, 8, 16], [2, 13, 7, 14], [3, 16, 4, 8]]) {
+    x.fillStyle = cols[ci];
+    for (let k = 0; k < n; k++) {
+      const cx = Math.random() * S, cy = 40 + Math.random() * (S - 40);
+      const bl = Array.from({ length: 3 + Math.floor(Math.random() * 4) }, () => [(Math.random() - 0.5) * r1 * 1.8, (Math.random() - 0.5) * r1, r0 + Math.random() * (r1 - r0)]);
+      for (const ox of [-S, 0, S]) {
+        x.beginPath();
+        for (const [dx, dy, r] of bl) { x.moveTo(cx + ox + dx + r * 0.65, cy + dy); x.ellipse(cx + ox + dx, cy + dy, r * 0.65, r * 0.45, Math.random() * 3, 0, Math.PI * 2); }
+        x.fill();
+      }
+    }
+  }
+  speckle(x, S, S, 8);
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, S, 34);
+  return mkTex(c, { repeat: true });
+}
+// balza del gazebo dei soldati: verde oliva con cuciture, al centro uno stemma (scudo con la stelletta,
+// rami d'alloro) e ai lati due piccoli tricolori. Nessuna scritta.
+function paintEmblem() {
+  const W = 640, H = 100, c = cv(W, H), x = c.getContext('2d');
+  x.fillStyle = '#5c663c'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#3f472a'; x.fillRect(0, 0, W, 7); x.fillRect(0, H - 8, W, 8);
+  x.strokeStyle = 'rgba(232,226,190,0.4)'; x.lineWidth = 1.5; x.setLineDash([7, 6]);
+  x.beginPath(); x.moveTo(0, 12); x.lineTo(W, 12); x.moveTo(0, H - 13); x.lineTo(W, H - 13); x.stroke(); x.setLineDash([]);
+  const cx = W / 2, cy = H / 2 + 1;
+  // rami d'alloro
+  for (const sd of [-1, 1]) {
+    x.strokeStyle = '#c9a646'; x.lineWidth = 2.5; x.beginPath();
+    x.moveTo(cx + sd * 8, cy + 30); x.quadraticCurveTo(cx + sd * 46, cy + 22, cx + sd * 44, cy - 26); x.stroke();
+    for (let k = 0; k < 6; k++) {
+      const u = k / 5, px = cx + sd * (12 + 34 * u - 4 * u * u), py = cy + 27 - 50 * u * u - 6 * u;
+      x.fillStyle = k % 2 ? '#b8963c' : '#d8b851';
+      for (const o of [-1, 1]) { x.beginPath(); x.ellipse(px + sd * o * 6, py - 2, 7.5, 3.2, sd * (o > 0 ? -0.9 : 0.5) - 0.2, 0, Math.PI * 2); x.fill(); }
+    }
+  }
+  // scudo
+  const sw = 26, top = cy - 34, mid = cy + 6, bot = cy + 36;
+  const shield = () => { x.beginPath(); x.moveTo(cx - sw, top); x.lineTo(cx + sw, top); x.lineTo(cx + sw, mid); x.quadraticCurveTo(cx + sw, bot - 10, cx, bot); x.quadraticCurveTo(cx - sw, bot - 10, cx - sw, mid); x.closePath(); };
+  shield(); x.fillStyle = '#1f2b1c'; x.fill(); x.lineWidth = 4.5; x.strokeStyle = '#d6b24a'; x.stroke();
+  shield(); x.lineWidth = 1.5; x.strokeStyle = '#7d6420'; x.stroke();
+  // stelletta a cinque punte
+  x.beginPath();
+  for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? 7.5 : 18; x.lineTo(cx + Math.cos(a) * r, cy - 3 + Math.sin(a) * r); }
+  x.closePath(); x.fillStyle = '#f3efe2'; x.fill(); x.lineWidth = 1.5; x.strokeStyle = '#9b8a52'; x.stroke();
+  // due piccoli tricolori ai lati dello stemma
+  for (const sd of [-1, 1]) {
+    const fx = cx + sd * 92 - 18;
+    [['#1f8a4c', 0], ['#f4f2ea', 12], ['#cf2a3a', 24]].forEach(([col, dx]) => { x.fillStyle = col; x.fillRect(fx + dx, cy - 13, 12, 26); });
+    x.strokeStyle = 'rgba(0,0,0,0.35)'; x.lineWidth = 1; x.strokeRect(fx + 0.5, cy - 12.5, 35, 25);
+  }
+  speckle(x, W, H, 8);
+  return mkTex(c, { repeat: false });
+}
+
 export function initTextures() {
   TEX.pave = paintPave();
   TEX.lastre = paintSlabs(512, 64, 128, '#b8b4ac', '#8d8a83', 18);
@@ -597,4 +677,7 @@ export function initTextures() {
   TEX.tramSide = paintTramSide();
   TEX.tramFront = paintTramFront();
   TEX.skyline = paintSkyline();
+  TEX.camo = paintCamo(); TEX.camo.repeat.set(4, 1);
+  TEX.emblem = paintEmblem();
+  TEX.camoCloth = paintCamoCloth();
 }
