@@ -24,6 +24,10 @@ In piazza del Duomo pesti per sbaglio le TN nuove a un maranza: lui e i suoi ami
 - Con le monete, nel Negozio, si sbloccano lo Studente (2500), il Bauscia (7500) e la Sciura (15.000) e si potenziano i bonus: cinque livelli per turbo, panettone, calamita e virale, ognuno li fa durare di più (da 300 a 6000 monete a livello). Ci sono missioni e record.
 - Le buche e le conche vanno saltate: se ci entri non ne esci più in avanti. Se salti appena in ritardo hai ancora un istante per saltare, e se atterri proprio sul bordo ti aggrappi ma inciampi.
 
+## Lingue
+
+Il gioco è in italiano e in inglese: si cambia da **Opzioni → Lingua**. In inglese i maranza parlano come i "roadman" di Londra, mentre "Zebbi" e le TN restano come sono. La prima volta il gioco sceglie la lingua del telefono. Tutte le frasi sono in `src/i18n.js`: la chiave è la frase italiana, il valore la traduzione.
+
 ## Le zone di Milano
 
 Le zone si alternano mentre corri:
@@ -75,6 +79,7 @@ Tutto è generato nel codice, senza immagini o modelli esterni: palazzi, monumen
 | `src/audio.js` | base trap e suoni generati con Web Audio |
 | `src/ui.js`, `index.template.html` | interfaccia e grafica dei menu |
 | `src/missions.js`, `src/save.js` | missioni e salvataggi |
+| `src/i18n.js` | traduzioni in inglese e scelta della lingua |
 
 ## Modificare il gioco
 

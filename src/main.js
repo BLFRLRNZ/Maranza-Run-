@@ -6,6 +6,7 @@ import { initPools, HEROES, flyPigeon } from './characters.js';
 import { Track } from './track.js';
 import { PATTERNS } from './obstacles.js';
 import { Coins, POWER, UPGRADES, UP_MAX, UP_PRICES, powerDur } from './pickups.js';
+import { t, tf, setLang, detectLang } from './i18n.js';
 import { Player } from './player.js';
 import { Chase } from './chase.js';
 import { Sound } from './audio.js';
@@ -103,6 +104,7 @@ MAT.shadow.visible = false;
 
 // ---------- Mondo ----------
 Save.load();
+setLang(Save.data.lang || detectLang());
 const snd = new Sound();
 snd.on = Save.data.audio !== false;
 const missions = new Missions(Save);
@@ -166,7 +168,7 @@ let soldier = null, soldierN = 0, soldierLast = '';
 function soldierSay(ob, lines, dur) {
   let l = soldierN++ === 0 ? lines[0] : pick(lines);
   if (l === soldierLast) l = pick(lines);
-  soldierLast = l; soldier = ob; UI.bubble(l, dur, 'bubble4');
+  soldierLast = l; soldier = ob; UI.bubble(t(l), dur, 'bubble4');
 }
 // posizione a schermo di un punto del mondo curvo (le cose lontane scendono sotto l'orizzonte)
 function bentProject(v) {
@@ -198,17 +200,17 @@ const BONKS = ['POW!', 'SBAM!', 'BONK!', 'STOK!', 'PAF!', 'TUNF!', 'CIAF!', 'KRA
 
 function stat(name, n = 1) {
   const done = missions.bump(name, n);
-  for (const m of done) { doneThisRun.push(m); UI.toast('Missione: +' + m.reward + ' monete', '#19c3b0', 2.2); }
+  for (const m of done) { doneThisRun.push(m); UI.toast(tf('Missione: +{n} monete', { n: m.reward }), '#19c3b0', 2.2); }
 }
 function setRunStat(name, v) {
   const done = missions.setRun(name, v);
-  for (const m of done) { doneThisRun.push(m); UI.toast('Missione: +' + m.reward + ' monete', '#19c3b0', 2.2); }
+  for (const m of done) { doneThisRun.push(m); UI.toast(tf('Missione: +{n} monete', { n: m.reward }), '#19c3b0', 2.2); }
 }
 function tut(key, text, dur) {
-  const t = Save.data.tut || (Save.data.tut = {});
-  if (t[key]) return;
-  t[key] = true;
-  if (text) UI.hint(text, dur);
+  const seen = Save.data.tut || (Save.data.tut = {});
+  if (seen[key]) return;
+  seen[key] = true;
+  if (text) UI.hint(t(text), dur);
 }
 
 const game = {
@@ -222,10 +224,10 @@ const game = {
       case 'turn': snd.turn(); stat('turnsRun'); feetDust(4, 0.45, 0.15, 0.1); break;
       case 'stumble':
         snd.stumble(); shakeAmt = 0.35; bubbleNext = 0; feetDust(9, 0.7, 0.2, -0.4);
-        if (data && (data.kind === 'tiktok' || data.kind === 'balletto')) UI.toast('«Ehi! Il mio video!»', '#ff4fa0', 1.4);
+        if (data && (data.kind === 'tiktok' || data.kind === 'balletto')) UI.toast(t('«Ehi! Il mio video!»'), '#ff4fa0', 1.4);
         if (data && data.kind === 'presidio') soldierSay(data, SOLDIER_OOPS, 1.8);
         break;
-      case 'shield': snd.shield(); UI.toast('Il panettone ti ha salvato!', '#f2b23a', 1.8); stat('shields'); break;
+      case 'shield': snd.shield(); UI.toast(t('Il panettone ti ha salvato!'), '#f2b23a', 1.8); stat('shields'); break;
       case 'smash': snd.smash(); feetDust(8, 0.8, 0.22, -1.0); fx.sparks(player.wx + fwdX() * 1.0, 1.0, player.wz + fwdZ() * 1.0, 10, '#fff3b0', 4); break;
       case 'feathers': UI.feathers(); snd.pigeons(); break;
       default: break;
@@ -234,11 +236,11 @@ const game = {
   onEnterSeg(seg) {
     if (seg.zone !== lastZone) {
       lastZone = seg.zone; envZone = seg.zone;
-      UI.toast(ZONES[seg.zone].label.toUpperCase(), '#19c3b0', 1.8);
+      UI.toast(t(ZONES[seg.zone].label).toUpperCase(), '#19c3b0', 1.8);
       if (seg.zone !== 'centro') setRunStat(seg.zone, 1);
     }
     if (seg.variant === 'galleria') UI.toast('GALLERIA VITTORIO EMANUELE', '#f2b23a', 1.8);
-    if (seg.fog) { fogEvent = 8; setTimeout(() => { if (state === 'run') UI.toast('NEBBIA!', '#9fb0c4', 1.5); }, 400); }
+    if (seg.fog) { fogEvent = 8; setTimeout(() => { if (state === 'run') UI.toast(t('NEBBIA!'), '#9fb0c4', 1.5); }, 400); }
   },
   onDeath(kind) {
     state = 'dying'; deathT = 0; deathKind = kind;
@@ -246,11 +248,11 @@ const game = {
     if (kind === 'conca') snd.splash(); else if (kind === 'presi') snd.caught(); else snd.crash();
     shakeAmt = kind === 'presi' ? 0.2 : 0.6;
     quipWho = Math.random() < 0.4 ? 2 : 0;
-    quip = chase.voices[quipWho] === 'zebbi' ? pick(ZEBBI_QUIPS) : pick(QUIPS);
+    quip = t(chase.voices[quipWho] === 'zebbi' ? pick(ZEBBI_QUIPS) : pick(QUIPS));
     bubbleWho = quipWho;
     // se non sei finito in una buca o nel Naviglio, ti raggiungono e ti riempiono di botte
     brawlPending = kind !== 'scavo' && kind !== 'conca';
-    if (!brawlPending) UI.bubble(quip.replace(/[«»]/g, ''), 2.2);
+    if (!brawlPending) UI.bubble(quip.replace(/[«»“”]/g, ''), 2.2);
   },
 };
 
@@ -330,7 +332,7 @@ const handlers = {
     snd.init(); snd.click();
     if (name === 'shop') UI.renderShop(HEROES, Save.data, shopUps());
     if (name === 'missions') UI.renderMissions(missions.active, (m) => missions.progress(m), Save.data.missions.done || 0);
-    if (name === 'menu') refreshMenu();
+    if (name === 'menu' || name === 'settings') refreshMenu();
     menuView = name === 'shop' ? 'shop' : 'main';
     UI.show(name);
   },
@@ -361,6 +363,11 @@ const handlers = {
     player.setHero(h.spec); shadowize(player.group);
     UI.renderShop(HEROES, d, shopUps());
   },
+  // lingua dei dialoghi e dell'interfaccia
+  lang(l) {
+    Save.data.lang = l; Save.save(); setLang(l);
+    refreshMenu(); snd.click();
+  },
   // potenziamenti dei bonus
   upgrade(key) {
     const d = Save.data, up = d.up || (d.up = {}), lv = up[key] || 0;
@@ -390,17 +397,17 @@ function handoff() {
   player.locked = true; player.blendT = 0.35;
   chase.reset(); chase.startBlend();
   UI.bars(false); UI.skip(false); UI.hud(true);
-  UI.toast('SCAPPA!', '#ff6a13', 1.3);
+  UI.toast(t('SCAPPA!'), '#ff6a13', 1.3);
   snd.startMusic(); snd.setProx(1);
   bubbleWho = 0; bubbleNext = 1.6;
 }
 function sceneFx(k) {
   if (k === 'step') snd.footstep();
-  else if (k === 'stomp') { snd.stomp(); snd.bleep(0.06); UI.pow('CA**O!!'); }
+  else if (k === 'stomp') { snd.stomp(); snd.bleep(0.06); UI.pow(t('CA**O!!')); }
   else if (k === 'scratch') { snd.stopMusic(); snd.scratch(); }
-  else if (k === 'shout') { snd.startMusic(); snd.setProx(1); snd.pigeons(); bubbleWho = 0; UI.bubble('LE MIE TN, INFAME!!', 0.95); }
-  else if (k === 'oops') UI.bubble('Ops… erano tarocche?', 1.0, 'bubble2');
-  else if (k === 'm3') { bubbleWho = 2; UI.bubble(chase.voices[2] === 'zebbi' ? 'ZEBBI!! Apriamolo!!' : 'Raga, apriamolo!!', 0.85); }
+  else if (k === 'shout') { snd.startMusic(); snd.setProx(1); snd.pigeons(); bubbleWho = 0; UI.bubble(t('LE MIE TN, INFAME!!'), 0.95); }
+  else if (k === 'oops') UI.bubble(t('Ops… erano tarocche?'), 1.0, 'bubble2');
+  else if (k === 'm3') { bubbleWho = 2; UI.bubble(t(chase.voices[2] === 'zebbi' ? 'ZEBBI!! Apriamolo!!' : 'Raga, apriamolo!!'), 0.85); }
 }
 function endRun(quit = false) {
   const d = Save.data;
@@ -410,7 +417,7 @@ function endRun(quit = false) {
   d.coins += runCoins; d.runs = (d.runs || 0) + 1;
   Save.save();
   snd.setProx(0.25);
-  if (!quit) UI.over({ reason: DEATH[deathKind] || 'Fine corsa!', quip, dist, coins: runCoins, best: d.best, record, missions: doneThisRun });
+  if (!quit) UI.over({ reason: t(DEATH[deathKind] || 'Fine corsa!'), quip, dist, coins: runCoins, best: d.best, record, missions: doneThisRun });
 }
 
 // ---------- Telecamera ----------
@@ -519,10 +526,10 @@ function frame(now) {
     track.ensure(player.seg, player.s, 1);
     track.update(dt, T, player, trackEvents);
     for (const e of trackEvents) {
-      if (e.type === 'tram' && state === 'run') { snd.tram(); UI.toast('TRAM IN ARRIVO!', '#ee7d22', 1.4); }
+      if (e.type === 'tram' && state === 'run') { snd.tram(); UI.toast(t('TRAM IN ARRIVO!'), '#ee7d22', 1.4); }
       if (e.type === 'agguato' && state === 'run') {
         snd.knife(); ambush = e.ob;
-        UI.bubble(pick(AMBUSH_LINES), 1.5, 'bubble3');
+        UI.bubble(t(pick(AMBUSH_LINES)), 1.5, 'bubble3');
         tut('agguato', 'Un maranza col coltello! Cambia corsia!', 2.6);
       }
       if (e.type === 'agguatoOk' && state === 'run') stat('agguati');
@@ -613,7 +620,7 @@ function brawlStep(dt) {
   }
   if (ev === 'cleared') {
     player.hidden = false; player.ko = true; chase.hidden = false;
-    bubbleWho = quipWho; UI.bubble(quip.replace(/[«»]/g, ''), 2.6);
+    bubbleWho = quipWho; UI.bubble(quip.replace(/[«»“”]/g, ''), 2.6);
   }
   if (brawl.state === 'after') chase.surround(player, T);
 }
@@ -624,7 +631,7 @@ function runLogic(dt) {
   for (const ob of seg.obs) {
     if (ob.photo && !ob.photoDone && player.prevS < ob.s && player.s >= ob.s) {
       ob.photoDone = true;
-      if (!ob.hit && Math.abs(Math.round(player.x / LANE_W) - ob.lane) === 1) { viral = pdur('virale'); snd.viral(); UI.toast('SEI VIRALE! MONETE ×2', '#ff4fa0', 1.8); stat('virals'); }
+      if (!ob.hit && Math.abs(Math.round(player.x / LANE_W) - ob.lane) === 1) { viral = pdur('virale'); snd.viral(); UI.toast(t('SEI VIRALE! MONETE ×2'), '#ff4fa0', 1.8); stat('virals'); }
     }
     if (ob.kind === 'tram' && !ob.passed && !ob.hit && ob.s + 13 < player.s) { ob.passed = true; stat('trams'); }
     if (ob.gap && !ob.passed && player.s > ob.boxes[0].s1) { ob.passed = true; stat('gaps'); }
@@ -635,16 +642,16 @@ function runLogic(dt) {
       if (p.type === 'turbo') { player.turbo = pdur('turbo'); stat('turbos'); }
       if (p.type === 'scudo') player.shieldT = pdur('scudo');
       if (p.type === 'magnete') player.magnet = pdur('magnete');
-      UI.toast(POWER[p.type].label, POWER[p.type].color, 1.6);
+      UI.toast(t(POWER[p.type].label), POWER[p.type].color, 1.6);
     }
   }
   // HUD
   UI.setHUD(player.dist, runCoins);
   const pw = [];
-  if (player.turbo > 0) pw.push({ key: 'turbo', label: 'Turbo', color: POWER.turbo.color, frac: player.turbo / pdur('turbo') });
-  if (player.shieldT > 0) pw.push({ key: 'scudo', label: 'Panettone', color: POWER.scudo.color, frac: player.shieldT / pdur('scudo') });
-  if (player.magnet > 0) pw.push({ key: 'magnete', label: 'Calamita', color: POWER.magnete.color, frac: player.magnet / pdur('magnete') });
-  if (viral > 0) pw.push({ key: 'virale', label: 'Virale ×2', color: POWER.virale.color, frac: viral / pdur('virale') });
+  if (player.turbo > 0) pw.push({ key: 'turbo', label: t('Turbo'), color: POWER.turbo.color, frac: player.turbo / pdur('turbo') });
+  if (player.shieldT > 0) pw.push({ key: 'scudo', label: t('Panettone'), color: POWER.scudo.color, frac: player.shieldT / pdur('scudo') });
+  if (player.magnet > 0) pw.push({ key: 'magnete', label: t('Calamita'), color: POWER.magnete.color, frac: player.magnet / pdur('magnete') });
+  if (viral > 0) pw.push({ key: 'virale', label: t('Virale ×2'), color: POWER.virale.color, frac: viral / pdur('virale') });
   UI.powers(pw);
   const th = player.threat / THREAT_TIME;
   UI.danger(th > 0 ? 0.35 + 0.35 * th + Math.sin(T * 9) * 0.08 : 0);
@@ -655,7 +662,7 @@ function runLogic(dt) {
     if (bubbleNext <= 0) {
       // parla uno a caso; il riccio, che è il più rumoroso, un po' più spesso
       bubbleWho = Math.random() < 0.45 ? 2 : Math.random() < 0.5 ? 0 : 1;
-      UI.bubble(chase.voices[bubbleWho] === 'zebbi' ? pick(ZEBBI_LINES) : pick(CHASE_LINES), 1.3);
+      UI.bubble(t(chase.voices[bubbleWho] === 'zebbi' ? pick(ZEBBI_LINES) : pick(CHASE_LINES)), 1.3);
       bubbleNext = 1.8;
     }
   }
@@ -700,6 +707,7 @@ function boot() {
   requestAnimationFrame((t) => { last = t; frame(t); });
   Save.initRemote(() => {
     snd.setOn(Save.data.audio !== false);
+    if (Save.data.lang) setLang(Save.data.lang);
     player.setHero(heroOf(Save.data.sel).spec); shadowize(player.group);
     missions.ensure();
     if (state === 'menu') refreshMenu();

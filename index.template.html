@@ -110,7 +110,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 <div id="bubble3" class="bub" hidden></div>
 <div id="bubble4" class="bub" hidden></div>
 <div class="bonk"></div><div class="bonk"></div><div class="bonk"></div><div class="bonk"></div><div class="bonk"></div>
-<button id="skip" class="skipb" hidden>Salta ›</button>
+<button id="skip" class="skipb" hidden data-t>Salta ›</button>
 
 <style>
 #menu{justify-content:space-between}
@@ -130,12 +130,12 @@ button{font:inherit;color:inherit;cursor:pointer}
 <section id="menu" class="screen" hidden>
   <header class="title">
     <h1><span class="t1">MARANZA</span><span class="t2">RUN</span></h1>
-    <p class="tag">Piazza del Duomo, un pomeriggio qualunque. Guarda dove metti i piedi.</p>
+    <p class="tag" data-t>Piazza del Duomo, un pomeriggio qualunque. Guarda dove metti i piedi.</p>
   </header>
   <div class="panel">
-    <div class="stats"><span>Record <b id="mBest">0 m</b></span><span><i class="coin"></i><b id="mCoins">0</b></span></div>
-    <button id="play" class="btn big">CORRI!</button>
-    <div class="row"><button id="toShop" class="btn">Negozio</button><button id="toMis" class="btn">Missioni</button><button id="audioBtn" class="btn">Audio: sì</button></div>
+    <div class="stats"><span><span data-t>Record</span> <b id="mBest">0 m</b></span><span><i class="coin"></i><b id="mCoins">0</b></span></div>
+    <button id="play" class="btn big" data-t>CORRI!</button>
+    <div class="row"><button id="toShop" class="btn" data-t>Negozio</button><button id="toMis" class="btn" data-t>Missioni</button><button id="toSet" class="btn" data-t>Opzioni</button></div>
   </div>
 </section>
 
@@ -153,6 +153,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .hi small{display:block;color:#bdb4a6;font-size:13px}
 .sub{margin:6px 2px 0;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#bdb4a6}
 .ic{width:42px;height:42px;border-radius:10px;display:grid;place-items:center;font-size:23px;line-height:1}
+.set{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--ink2);border-radius:16px;padding:10px 12px;font-weight:800;font-size:16px}
+.seg{display:flex;gap:6px}
 .pips{display:flex;gap:4px;margin-top:6px}.pips i{width:18px;height:6px;border-radius:3px;background:#3a3742}.pips i.on{background:var(--t)}
 .mis{background:var(--ink2);border-radius:16px;padding:10px 12px}
 .mt{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
@@ -162,24 +164,32 @@ button{font:inherit;color:inherit;cursor:pointer}
 .bar span{display:block;height:100%;background:var(--t);border-radius:4px}
 .mis small{color:#bdb4a6;font-size:13px}
 #misDone{margin:0;text-align:center;color:#bdb4a6;font-size:13px}
-@media (min-aspect-ratio:5/4){#shop .sheet,#missions .sheet{margin:auto 0 auto auto;max-height:88vh}}
+@media (min-aspect-ratio:5/4){#shop .sheet,#missions .sheet,#settings .sheet{margin:auto 0 auto auto;max-height:88vh}}
 </style>
 <section id="shop" class="screen" hidden>
   <div class="sheet">
-    <div class="sheet-h"><h2>Negozio</h2><div class="wallet"><i class="coin"></i><span id="sCoins">0</span></div></div>
-    <h3 class="sub">Personaggi</h3>
+    <div class="sheet-h"><h2 data-t>Negozio</h2><div class="wallet"><i class="coin"></i><span id="sCoins">0</span></div></div>
+    <h3 class="sub" data-t>Personaggi</h3>
     <div id="heroes" class="heroes"></div>
-    <h3 class="sub">Potenziamenti</h3>
+    <h3 class="sub" data-t>Potenziamenti</h3>
     <div id="ups" class="heroes"></div>
-    <button class="btn back">Indietro</button>
+    <button class="btn back" data-t>Indietro</button>
   </div>
 </section>
 <section id="missions" class="screen" hidden>
   <div class="sheet">
-    <div class="sheet-h"><h2>Missioni</h2></div>
+    <div class="sheet-h"><h2 data-t>Missioni</h2></div>
     <div id="misList" style="display:grid;gap:8px"></div>
     <p id="misDone"></p>
-    <button class="btn back">Indietro</button>
+    <button class="btn back" data-t>Indietro</button>
+  </div>
+</section>
+<section id="settings" class="screen" hidden>
+  <div class="sheet">
+    <div class="sheet-h"><h2 data-t>Impostazioni</h2></div>
+    <div class="set"><span data-t>Audio</span><button id="sAudio" class="btn sm on">Acceso</button></div>
+    <div class="set"><span data-t>Lingua</span><div class="seg"><button id="langIt" class="btn sm" lang="it">Italiano</button><button id="langEn" class="btn sm" lang="en">English</button></div></div>
+    <button class="btn back" data-t>Indietro</button>
   </div>
 </section>
 
@@ -204,10 +214,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 </style>
 <section id="pause" class="screen dim" hidden>
   <div class="card">
-    <h2>Pausa</h2>
-    <button id="resume" class="btn big">RIPRENDI</button>
+    <h2 data-t>Pausa</h2>
+    <button id="resume" class="btn big" data-t>RIPRENDI</button>
     <button id="pAudio" class="btn">Audio: sì</button>
-    <button id="quit" class="btn">Torna al menu</button>
+    <button id="quit" class="btn" data-t>Torna al menu</button>
   </div>
 </section>
 <section id="over" class="screen" hidden>
@@ -215,14 +225,14 @@ button{font:inherit;color:inherit;cursor:pointer}
     <p id="oReason" class="reason"></p>
     <p id="oQuip" class="quip"></p>
     <div class="bigd"><span id="oDist">0</span><small> m</small></div>
-    <div id="oRecord" class="badge" hidden>Nuovo record!</div>
-    <div class="ostats"><div><small>Monete</small><b><i class="coin"></i><span id="oCoins">0</span></b></div><div><small>Record</small><b id="oBest">0 m</b></div></div>
+    <div id="oRecord" class="badge" hidden data-t>Nuovo record!</div>
+    <div class="ostats"><div><small data-t>Monete</small><b><i class="coin"></i><span id="oCoins">0</span></b></div><div><small data-t>Record</small><b id="oBest">0 m</b></div></div>
     <div id="oMis"></div>
-    <button id="again" class="btn big">RIGIOCA</button>
-    <button id="toMenu" class="btn">Menu</button>
+    <button id="again" class="btn big" data-t>RIGIOCA</button>
+    <button id="toMenu" class="btn" data-t>Menu</button>
   </div>
 </section>
-<div id="loading">Sto costruendo Milano…</div>
+<div id="loading" data-t>Sto costruendo Milano…</div>
 </div>
 <!--PWA_BODY-->
 <script>/*__BUNDLE__*/</script>

@@ -1,17 +1,20 @@
 // Interfaccia: menu, punteggio, messaggi
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const nf = (n) => Math.floor(n).toLocaleString('it-IT');
+import { t, tf, nf, num1, getLang } from './i18n.js';
 
 export const UI = {
   init(h) {
     this.h = h;
-    this.screens = ['menu', 'shop', 'missions', 'pause', 'over'];
+    this.screens = ['menu', 'shop', 'missions', 'settings', 'pause', 'over'];
     const on = (id, fn) => $(id).addEventListener('click', (e) => { e.stopPropagation(); fn(e); });
     on('play', () => h.play());
     on('toShop', () => h.open('shop'));
     on('toMis', () => h.open('missions'));
-    on('audioBtn', () => h.audio());
+    on('toSet', () => h.open('settings'));
+    on('sAudio', () => h.audio());
+    on('langIt', () => h.lang('it'));
+    on('langEn', () => h.lang('en'));
     on('pAudio', () => h.audio());
     on('pauseBtn', () => h.pause());
     on('resume', () => h.resume());
@@ -108,36 +111,37 @@ export const UI = {
   menuStats(best, coins, audioOn) {
     $('mBest').textContent = nf(best) + ' m';
     $('mCoins').textContent = nf(coins);
-    const a = audioOn ? 'Audio: sì' : 'Audio: no';
-    $('audioBtn').textContent = a; $('pAudio').textContent = a;
+    $('pAudio').textContent = t(audioOn ? 'Audio: sì' : 'Audio: no');
+    const sa = $('sAudio'); sa.textContent = t(audioOn ? 'Acceso' : 'Spento'); sa.classList.toggle('on', !!audioOn);
+    $('langIt').classList.toggle('on', getLang() === 'it'); $('langEn').classList.toggle('on', getLang() === 'en');
   },
   renderShop(heroes, data, ups = []) {
     $('sCoins').textContent = nf(data.coins);
-    const sec = (v) => (Math.round(v * 10) / 10).toLocaleString('it-IT') + ' s';
+    const sec = (v) => num1(v) + ' s';
     $('ups').innerHTML = ups.map((u) => {
       const pips = Array.from({ length: u.max }, (_, i) => `<i class="${i < u.lv ? 'on' : ''}"></i>`).join('');
-      const btn = u.price == null ? '<button class="btn sm on" disabled>Al massimo</button>'
+      const btn = u.price == null ? `<button class="btn sm on" disabled>${esc(t('Al massimo'))}</button>`
         : `<button class="btn sm buy" data-up="${u.key}" ${data.coins < u.price ? 'disabled' : ''}><i class="coin"></i>${nf(u.price)}</button>`;
-      const txt = u.next == null ? `Dura ${sec(u.now)}` : `Dura ${sec(u.now)} → ${sec(u.next)}`;
-      return `<div class="hero"><div class="ic" style="background:${u.color}">${u.icon}</div><div class="hi"><b>${esc(u.name)}</b><small>${txt}</small><span class="pips">${pips}</span></div>${btn}</div>`;
+      const txt = u.next == null ? tf('Dura {a}', { a: sec(u.now) }) : tf('Dura {a} → {b}', { a: sec(u.now), b: sec(u.next) });
+      return `<div class="hero"><div class="ic" style="background:${u.color}">${u.icon}</div><div class="hi"><b>${esc(t(u.name))}</b><small>${txt}</small><span class="pips">${pips}</span></div>${btn}</div>`;
     }).join('');
     $('heroes').innerHTML = heroes.map((h) => {
       const owned = data.owned.includes(h.id), sel = data.sel === h.id;
       const sp = h.spec;
       const sw = [sp.top, sp.pants, sp.cap || sp.hair, sp.bpColor || sp.tie || sp.handbag || sp.shoes].map((c) => `<i style="background:${c}"></i>`).join('');
       let btn;
-      if (sel) btn = `<button class="btn sm on" data-id="${h.id}" disabled>In gioco</button>`;
-      else if (owned) btn = `<button class="btn sm" data-id="${h.id}">Scegli</button>`;
+      if (sel) btn = `<button class="btn sm on" data-id="${h.id}" disabled>${esc(t('In gioco'))}</button>`;
+      else if (owned) btn = `<button class="btn sm" data-id="${h.id}">${esc(t('Scegli'))}</button>`;
       else btn = `<button class="btn sm buy" data-id="${h.id}" ${data.coins < h.price ? 'disabled' : ''}><i class="coin"></i>${nf(h.price)}</button>`;
-      return `<div class="hero ${sel ? 'sel' : ''}"><div class="sw">${sw}</div><div class="hi"><b>${esc(h.name)}</b><small>${esc(h.desc)}</small></div>${btn}</div>`;
+      return `<div class="hero ${sel ? 'sel' : ''}"><div class="sw">${sw}</div><div class="hi"><b>${esc(t(h.name))}</b><small>${esc(t(h.desc))}</small></div>${btn}</div>`;
     }).join('');
   },
   renderMissions(list, progress, done) {
     $('misList').innerHTML = list.map((m) => {
       const p = Math.min(m.goal, progress(m));
-      return `<div class="mis"><div class="mt"><b>${esc(m.text)}</b><span><i class="coin"></i>${nf(m.reward)}</span></div><div class="bar"><span style="width:${((p / m.goal) * 100).toFixed(1)}%"></span></div><small>${nf(p)} / ${nf(m.goal)}${m.run ? ' · in una corsa' : ''}</small></div>`;
+      return `<div class="mis"><div class="mt"><b>${esc(t(m.text))}</b><span><i class="coin"></i>${nf(m.reward)}</span></div><div class="bar"><span style="width:${((p / m.goal) * 100).toFixed(1)}%"></span></div><small>${nf(p)} / ${nf(m.goal)}${m.run ? ' · ' + esc(t('in una corsa')) : ''}</small></div>`;
     }).join('');
-    $('misDone').textContent = `Missioni completate: ${nf(done)}`;
+    $('misDone').textContent = tf('Missioni completate: {n}', { n: nf(done) });
   },
   over(o) {
     $('oReason').textContent = o.reason;
@@ -146,7 +150,7 @@ export const UI = {
     $('oCoins').textContent = '+' + nf(o.coins);
     $('oBest').textContent = nf(o.best) + ' m';
     $('oRecord').hidden = !o.record;
-    $('oMis').innerHTML = o.missions.length ? o.missions.map((m) => `<div class="odone">Missione completata: ${esc(m.text)} <b>+${nf(m.reward)}</b></div>`).join('') : '';
+    $('oMis').innerHTML = o.missions.length ? o.missions.map((m) => `<div class="odone">${esc(tf('Missione completata: {m}', { m: t(m.text) }))} <b>+${nf(m.reward)}</b></div>`).join('') : '';
     this.show('over');
   },
 };

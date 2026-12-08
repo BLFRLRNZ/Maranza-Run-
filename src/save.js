@@ -1,6 +1,6 @@
 // Salvataggio: sul dispositivo e, quando disponibile, nel profilo dell'utente
 const KEY = 'maranza-run-save-v1';
-const defaults = () => ({ v: 1, t: 0, coins: 0, best: 0, owned: ['rider'], sel: 'rider', audio: true, runs: 0, tut: {}, missions: null, up: {} });
+const defaults = () => ({ v: 1, t: 0, coins: 0, best: 0, owned: ['rider'], sel: 'rider', audio: true, runs: 0, tut: {}, missions: null, up: {}, lang: null });
 
 export const Save = {
   data: defaults(),
