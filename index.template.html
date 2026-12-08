@@ -9,14 +9,14 @@
 <!--PWA_HEAD-->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Permanent+Marker&family=Rubik+Wet+Paint&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: ironico, da strada, milanese: un gioco che prende in giro tutta la città.
-   IDEA: le paline del tram e gli adesivi sui pali: pannelli arancio tram e bottoni a sticker.
+   IDEA: i muri taggati e gli adesivi sui pali: titolo a spray che cola, scritte a pennarello, bottoni a sticker.
    PICTURE: la scena 3D viva (piazza del Duomo, il protagonista, i maranza) è l'immagine del menu.
-   COLOUR and TYPE: arancio tram dominante, crema marmo del Duomo, inchiostro scuro, verde acqua come accento; Bungee per i titoli, Rubik per i testi.
+   COLOUR and TYPE: arancio tram per l'azione, giallo spray e rosa per le scritte, crema marmo, inchiostro scuro, verde acqua come accento; Rubik Wet Paint per il titolo, Permanent Marker per le scritte grandi, Rubik per i testi.
    LAYOUT: pensato in verticale per il telefono: titolo in alto, scena al centro, pannello comandi in basso. */
-:root{--o:#ff6a13;--o2:#c84b06;--c:#f8efe2;--ink:#16151b;--ink2:#26242e;--t:#19c3b0;--p:#ff4fa0;color-scheme:dark}
+:root{--o:#ff6a13;--o2:#b8460a;--c:#f8efe2;--ink:#16151b;--ink2:#26242e;--t:#19c3b0;--p:#ff4fa0;--y:#ffd84a;--mk:'Permanent Marker','Marker Felt','Comic Sans MS',Impact,sans-serif;color-scheme:dark}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--ink);color:var(--c);font:16px/1.4 Rubik,system-ui,-apple-system,Segoe UI,sans-serif;overflow:hidden;overscroll-behavior:none}
@@ -29,7 +29,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .btn{appearance:none;border:0;border-radius:14px;padding:.7em 1.05em;min-height:46px;background:var(--c);color:var(--ink);font-weight:800;font-size:16px;letter-spacing:.01em;box-shadow:0 4px 0 #b8ab97;transition:transform .08s}
 .btn:active{transform:translateY(3px);box-shadow:0 1px 0 #b8ab97}
 .btn:focus-visible{outline:3px solid var(--t);outline-offset:3px}
-.btn.big{display:block;width:100%;background:var(--o);color:#fff;font-family:Bungee,Impact,'Arial Black',sans-serif;font-weight:400;font-size:clamp(24px,7vw,34px);padding:.38em .6em;box-shadow:0 6px 0 var(--o2);text-shadow:0 2px 0 rgba(0,0,0,.25)}
+.btn.big{display:block;width:100%;min-height:62px;background:var(--o);color:#fff;font-family:var(--mk);font-weight:400;font-size:clamp(28px,9vw,40px);line-height:1;letter-spacing:.02em;padding:.32em .6em .16em;border-radius:16px;box-shadow:0 6px 0 var(--o2);text-shadow:2px 2px 0 rgba(0,0,0,.25)}
 .btn.big:active{box-shadow:0 2px 0 var(--o2)}
 .btn:disabled{opacity:.45;cursor:default}
 .btn.sm{min-height:44px;padding:.45em .8em;font-size:15px}
@@ -51,7 +51,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 @keyframes fall{0%{opacity:1;transform:translateY(0) rotate(var(--r))}100%{opacity:0;transform:translateY(115vh) rotate(calc(var(--r) + 540deg))}}
 #hud{position:absolute;inset:0;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) 14px 14px}
 .hud-l{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
-.dist{font-family:Bungee,Impact,'Arial Black',sans-serif;font-size:clamp(30px,8.5vw,44px);line-height:1;color:#fff;text-shadow:0 3px 0 var(--ink),0 0 14px rgba(0,0,0,.35);-webkit-text-stroke:1px var(--ink)}
+.dist{font-family:var(--mk);font-size:clamp(32px,9vw,46px);line-height:1;color:#fff;text-shadow:2px 3px 0 var(--ink),-1px -1px 0 var(--ink),0 0 14px rgba(0,0,0,.35)}
 .dist small{font-size:.5em;margin-left:.15em}
 .hc{display:flex;align-items:center;background:rgba(22,21,27,.72);border-radius:999px;padding:4px 12px 4px 8px;font-weight:800;font-size:18px}
 #hcoin.pop{animation:pop .25s}
@@ -62,10 +62,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .pw{background:rgba(22,21,27,.78);border-radius:10px;padding:6px 10px 7px;min-width:112px;border-left:4px solid var(--c)}
 .pw b{display:block;font-size:13px;font-weight:800;letter-spacing:.02em}
 .pw span{display:block;height:4px;margin-top:4px;border-radius:2px;background:var(--c);transform-origin:left}
-#toast{position:absolute;left:50%;top:26%;transform:translate(-50%,-50%) rotate(-3deg) scale(.6);opacity:0;pointer-events:none;font-family:Bungee,Impact,'Arial Black',sans-serif;font-size:clamp(20px,6.2vw,30px);text-align:center;color:#fff;background:var(--c);background:var(--c, #ff6a13);padding:.25em .6em;border-radius:12px;box-shadow:0 5px 0 rgba(0,0,0,.35);white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
-#toast{background:var(--c)}
+#toast{position:absolute;left:50%;top:26%;width:max-content;max-width:min(88vw,420px);transform:translate(-50%,-50%) rotate(-5deg) scale(.6);opacity:0;pointer-events:none;font-family:var(--mk);font-size:clamp(22px,6.6vw,30px);line-height:1.08;text-align:center;text-wrap:balance;color:#fff;background:var(--c);padding:.46em .95em .32em;border-radius:1.5em 1.9em 1.6em 1.8em/1.1em 1.3em 1.1em 1.4em;box-shadow:4px 5px 0 var(--ink);text-shadow:2px 2px 0 rgba(22,21,27,.55)}
 #toast.show{animation:toast 1.6s ease-out forwards}
-@keyframes toast{0%{opacity:0;transform:translate(-50%,-50%) rotate(-3deg) scale(.6)}12%{opacity:1;transform:translate(-50%,-50%) rotate(-3deg) scale(1.08)}20%{transform:translate(-50%,-50%) rotate(-3deg) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-60%) rotate(-3deg) scale(1)}}
+@keyframes toast{0%{opacity:0;transform:translate(-50%,-50%) rotate(-5deg) scale(.6)}12%{opacity:1;transform:translate(-50%,-50%) rotate(-5deg) scale(1.08)}20%{transform:translate(-50%,-50%) rotate(-5deg) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-60%) rotate(-5deg) scale(1)}}
 #hint{position:absolute;left:50%;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 8vh);transform:translateX(-50%);background:rgba(22,21,27,.86);color:#fff;border:2px solid var(--t);border-radius:14px;padding:.55em .9em;font-weight:800;font-size:17px;text-align:center;opacity:0;transition:opacity .25s;pointer-events:none;max-width:92vw}
 #hint.show{opacity:1}
 .bub{position:absolute;left:0;top:0;pointer-events:none;background:#fff;color:var(--ink);font-weight:800;font-size:16px;padding:.45em .75em;border-radius:14px;box-shadow:0 3px 0 rgba(0,0,0,.3);white-space:nowrap}
@@ -84,9 +83,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 #bars::after{bottom:0;transform:translateY(100%)}
 #bars.on::before,#bars.on::after{transform:none}
 .skipb{position:absolute;right:14px;bottom:calc(9vh + 14px);min-height:44px;padding:.5em 1em;border:0;border-radius:999px;background:rgba(248,239,226,.92);color:var(--ink);font-weight:800;font-size:15px;box-shadow:0 3px 0 rgba(0,0,0,.35)}
-#pow{position:absolute;left:50%;top:58%;transform:translate(-50%,-50%) scale(0);pointer-events:none;font-family:Bungee,Impact,'Arial Black',sans-serif;font-size:clamp(30px,10vw,58px);line-height:1;color:var(--ink);background:#ffd21f;padding:.9em 1.15em;clip-path:polygon(50% 0%,60% 17%,80% 5%,78% 28%,100% 32%,84% 49%,98% 67%,75% 70%,79% 94%,58% 81%,47% 100%,38% 79%,15% 93%,20% 69%,0% 61%,17% 47%,3% 26%,26% 25%,23% 3%,41% 17%);opacity:0}
+#pow{position:absolute;left:50%;top:58%;transform:translate(-50%,-50%) scale(0);pointer-events:none;font-family:var(--mk);font-size:clamp(30px,10vw,58px);line-height:1;color:var(--ink);background:#ffd21f;padding:.9em 1.15em;clip-path:polygon(50% 0%,60% 17%,80% 5%,78% 28%,100% 32%,84% 49%,98% 67%,75% 70%,79% 94%,58% 81%,47% 100%,38% 79%,15% 93%,20% 69%,0% 61%,17% 47%,3% 26%,26% 25%,23% 3%,41% 17%);opacity:0}
 #pow.go{animation:pow 1.3s ease-out forwards}
-.bonk{position:absolute;left:0;top:0;transform:translate(-50%,-50%) scale(0);pointer-events:none;font-family:Bungee,Impact,'Arial Black',sans-serif;font-size:clamp(19px,6vw,32px);line-height:1;color:#16151b;background:var(--c,#ffd21f);padding:.62em .8em;clip-path:polygon(50% 0%,60% 17%,80% 5%,78% 28%,100% 32%,84% 49%,98% 67%,75% 70%,79% 94%,58% 81%,47% 100%,38% 79%,15% 93%,20% 69%,0% 61%,17% 47%,3% 26%,26% 25%,23% 3%,41% 17%);opacity:0}
+.bonk{position:absolute;left:0;top:0;transform:translate(-50%,-50%) scale(0);pointer-events:none;font-family:var(--mk);font-size:clamp(19px,6vw,32px);line-height:1;color:#16151b;background:var(--c,#ffd21f);padding:.62em .8em;clip-path:polygon(50% 0%,60% 17%,80% 5%,78% 28%,100% 32%,84% 49%,98% 67%,75% 70%,79% 94%,58% 81%,47% 100%,38% 79%,15% 93%,20% 69%,0% 61%,17% 47%,3% 26%,26% 25%,23% 3%,41% 17%);opacity:0}
 .bonk.go{animation:bonk .6s ease-out forwards}
 @keyframes bonk{0%{opacity:1;transform:translate(-50%,-50%) scale(.2) rotate(var(--r))}22%{opacity:1;transform:translate(-50%,-50%) scale(1.15) rotate(var(--r))}36%{transform:translate(-50%,-50%) scale(1) rotate(var(--r))}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-58%) scale(.95) rotate(var(--r))}}
 @keyframes pow{0%{opacity:1;transform:translate(-50%,-50%) scale(0) rotate(-10deg)}14%{opacity:1;transform:translate(-50%,-50%) scale(1.18) rotate(-6deg)}24%{transform:translate(-50%,-50%) scale(1) rotate(-8deg)}78%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.06) rotate(-8deg)}}
@@ -116,10 +115,13 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 <style>
 #menu{justify-content:space-between}
-.title{text-align:center;margin-top:2vh}
-.title h1{margin:0;font-weight:400;line-height:.86;font-family:Bungee,Impact,'Arial Black',sans-serif}
-.t1{display:block;font-size:clamp(46px,15.5vw,88px);color:var(--c);-webkit-text-stroke:2px var(--ink);text-shadow:0 5px 0 var(--ink),0 9px 0 var(--o)}
-.t2{display:inline-block;margin-top:.12em;font-size:clamp(34px,11vw,62px);color:#fff;background:var(--o);padding:.06em .32em .02em;border-radius:12px;transform:rotate(-4deg);box-shadow:0 5px 0 var(--o2)}
+.title{text-align:center;margin-top:1vh}
+/* il titolo è una tag sul muro: MARANZA a spray che cola con la corona, RUN un adesivo attaccato col nastro */
+.title h1{position:relative;display:inline-flex;flex-direction:column;align-items:center;margin:0;padding-top:.42em;font-weight:400;line-height:1;font-size:clamp(46px,min(17vw,9.5vh),92px)}
+.crown{position:absolute;left:.12em;top:.02em;width:1.18em;height:.7em;transform:rotate(-12deg)}
+.t1{display:block;font-family:'Rubik Wet Paint',Rubik,Impact,sans-serif;line-height:1.05;letter-spacing:.01em;color:var(--y);-webkit-text-stroke:.045em var(--ink);paint-order:stroke fill;text-shadow:.06em .075em 0 var(--p),.12em .15em 0 var(--ink);transform:rotate(-5deg)}
+.t2{position:relative;align-self:flex-end;margin:.12em .45em 0 0;font-family:var(--mk);font-size:.7em;line-height:1;color:var(--ink);background:#fff;padding:.22em .52em .09em;border-radius:6px;box-shadow:0 .11em 0 var(--ink);transform:rotate(4deg)}
+.t2::after{content:"";position:absolute;right:-.26em;top:-.22em;width:1.26em;height:.43em;background:rgba(255,255,255,.62);transform:rotate(-20deg)}
 .tag{margin:.7em auto 0;max-width:30ch;font-weight:600;font-size:16px;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.65)}
 .panel{width:100%;max-width:440px;margin:0 auto;background:rgba(22,21,27,.84);border:2px solid rgba(248,239,226,.12);border-radius:22px;padding:12px;display:grid;gap:10px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .stats{display:flex;justify-content:space-between;gap:10px;padding:0 4px;color:#bdb4a6;font-size:15px}
@@ -131,7 +133,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 </style>
 <section id="menu" class="screen" hidden>
   <header class="title">
-    <h1><span class="t1">MARANZA</span><span class="t2">RUN</span></h1>
+    <h1><svg class="crown" aria-hidden="true" viewBox="0 0 78 46"><path d="M6 40 L10 10 L26 26 L39 4 L52 26 L68 10 L72 40 Z" fill="none" stroke="#ffd84a" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="t1">MARANZA</span> <span class="t2">RUN</span></h1>
     <p class="tag" data-t>Piazza del Duomo, un pomeriggio qualunque. Guarda dove metti i piedi.</p>
   </header>
   <div class="panel">
@@ -144,7 +146,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 <style>
 .sheet{margin-top:auto;width:100%;max-width:460px;margin-left:auto;margin-right:auto;background:rgba(22,21,27,.93);border:2px solid rgba(248,239,226,.12);border-radius:22px;padding:14px;display:grid;gap:10px;max-height:72vh;overflow:auto;touch-action:pan-y}
 .sheet-h{display:flex;justify-content:space-between;align-items:center}
-.sheet h2{margin:0;font-family:Bungee,Impact,'Arial Black',sans-serif;font-weight:400;font-size:26px;color:var(--o)}
+.sheet h2{margin:0;font-family:var(--mk);font-weight:400;font-size:28px;line-height:1.1;color:var(--y);text-shadow:2px 2px 0 var(--p)}
 .wallet{font-weight:800;font-size:18px;background:var(--ink2);border-radius:999px;padding:4px 12px}
 .heroes{display:grid;gap:8px}
 .hero{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--ink2);border-radius:16px;padding:10px;border:2px solid transparent}
@@ -199,13 +201,13 @@ button{font:inherit;color:inherit;cursor:pointer}
 <style>
 .dim{background:rgba(10,9,14,.55);justify-content:center}
 .card{width:100%;max-width:400px;margin:0 auto;background:rgba(22,21,27,.95);border:2px solid rgba(248,239,226,.14);border-radius:22px;padding:18px;display:grid;gap:12px;text-align:center}
-.card h2{margin:0;font-family:Bungee,Impact,'Arial Black',sans-serif;font-weight:400;font-size:30px;color:var(--o)}
+.card h2{margin:0;font-family:var(--mk);font-weight:400;font-size:32px;line-height:1.1;color:var(--y);text-shadow:2px 2px 0 var(--p)}
 #over{justify-content:flex-end}
-.reason{margin:0;font-family:Bungee,Impact,'Arial Black',sans-serif;font-size:clamp(20px,6vw,26px);line-height:1.1;color:var(--o);text-wrap:balance}
+.reason{margin:0;font-family:var(--mk);font-size:clamp(22px,6.4vw,28px);line-height:1.15;color:var(--y);text-shadow:2px 2px 0 var(--p);text-wrap:balance}
 .quip{margin:-4px 0 0;color:#e9dfd0;font-weight:600}
-.bigd{font-family:Bungee,Impact,'Arial Black',sans-serif;font-size:clamp(44px,14vw,64px);line-height:1;color:#fff}
+.bigd{font-family:var(--mk);font-size:clamp(46px,15vw,68px);line-height:1;color:#fff;text-shadow:3px 4px 0 var(--ink)}
 .bigd small{font-size:.45em}
-.badge{justify-self:center;background:var(--t);color:#062b27;font-weight:800;border-radius:999px;padding:4px 14px;transform:rotate(-3deg)}
+.badge{justify-self:center;background:var(--p);color:#fff;font-family:var(--mk);font-size:20px;line-height:1;border-radius:1.2em 1.5em 1.3em 1.4em/1em 1.2em 1em 1.1em;padding:.42em .9em .28em;box-shadow:3px 4px 0 var(--ink);transform:rotate(-4deg)}
 .ostats{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left}
 .ostats div{background:var(--ink2);border-radius:14px;padding:8px 12px}
 .ostats small{display:block;color:#bdb4a6;font-size:13px}
@@ -213,7 +215,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .odone{background:rgba(25,195,176,.15);border:1px solid rgba(25,195,176,.5);border-radius:12px;padding:6px 10px;font-size:14px;text-align:left}
 .odone b{color:#ffd45a;white-space:nowrap}
 #oMis{display:grid;gap:6px}
-#loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--ink);font-family:Bungee,Impact,'Arial Black',sans-serif;font-size:22px;color:var(--o);text-align:center;padding:24px}
+#loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--ink);font-family:var(--mk);font-size:24px;color:var(--y);text-align:center;padding:24px}
 </style>
 <section id="pause" class="screen dim" hidden>
   <div class="card">
