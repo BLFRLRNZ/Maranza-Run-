@@ -611,28 +611,6 @@ function paintStations() {
   return mkTex(c, { repeat: false });
 }
 export function stationUV(i) { const f = 0.5 / (64 * STATION_ROWS); return [0, 1 - (i + 1) / STATION_ROWS + f, 1, 1 - i / STATION_ROWS - f]; }
-// stoffa mimetica delle divise: macchie più piccole; l'angolo in alto a sinistra resta bianco
-// (lì puntano pelle, anfibi e basco, che così tengono il loro colore)
-function paintCamoCloth() {
-  const S = 256, c = cv(S, S), x = c.getContext('2d');
-  x.fillStyle = '#66704a'; x.fillRect(0, 0, S, S);
-  const cols = ['#8e8a60', '#454f2e', '#6a553a', '#2b3020'];
-  for (const [ci, n, r0, r1] of [[0, 12, 9, 17], [1, 16, 8, 16], [2, 13, 7, 14], [3, 16, 4, 8]]) {
-    x.fillStyle = cols[ci];
-    for (let k = 0; k < n; k++) {
-      const cx = Math.random() * S, cy = 40 + Math.random() * (S - 40);
-      const bl = Array.from({ length: 3 + Math.floor(Math.random() * 4) }, () => [(Math.random() - 0.5) * r1 * 1.8, (Math.random() - 0.5) * r1, r0 + Math.random() * (r1 - r0)]);
-      for (const ox of [-S, 0, S]) {
-        x.beginPath();
-        for (const [dx, dy, r] of bl) { x.moveTo(cx + ox + dx + r * 0.65, cy + dy); x.ellipse(cx + ox + dx, cy + dy, r * 0.65, r * 0.45, Math.random() * 3, 0, Math.PI * 2); }
-        x.fill();
-      }
-    }
-  }
-  speckle(x, S, S, 8);
-  x.fillStyle = '#ffffff'; x.fillRect(0, 0, S, 34);
-  return mkTex(c, { repeat: true });
-}
 // balza del gazebo dei soldati: verde oliva con cuciture, al centro uno stemma (scudo con la stelletta,
 // rami d'alloro) e ai lati due piccoli tricolori. Nessuna scritta.
 function paintEmblem() {
@@ -696,6 +674,5 @@ export function initTextures() {
   TEX.skyline = paintSkyline();
   TEX.camo = paintCamo(); TEX.camo.repeat.set(4, 1);
   TEX.emblem = paintEmblem();
-  TEX.camoCloth = paintCamoCloth();
   TEX.stations = paintStations();
 }

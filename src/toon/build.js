@@ -2,9 +2,9 @@ import { CHARS, charParts } from './chars.js';
 import { meshSDF } from './sdf.js';
 
 // Passo della griglia nel gioco rispetto alla vetrina dei personaggi: più è grande, meno triangoli.
-// Livello 0 (da vicino: scenetta, negozio, rissa) circa 60.000 triangoli a personaggio;
-// livello 1 (da lontano: in corsa, nel menu) un quarto, con la griglia larga il doppio.
-const RES = { head: 1.8, torso: 2.4, armU: 2.4, armF: 2.4, armFR: 2.4, armFLsrc: 2.4, shin: 2.2 };
+// Livello 0 (vicino e in corsa) circa 85.000 triangoli a personaggio; livello 1 solo per chi è
+// lontano (oltre 14 metri), con la griglia un po' più larga: a quella distanza non si vede.
+const RES = { head: 1.5, torso: 2.0, armU: 2.0, armF: 2.0, armFR: 2.0, armFLsrc: 2.0, shin: 1.8 }, FAR = 1.45;
 
 const PARTS = new Map();
 function partsOf(id) {
@@ -23,13 +23,19 @@ export const partNames = (id) => partsOf(id).map((p) => p[0]);
 export function meshPart(id, name, level = 0) {
   const parts = partsOf(id), sp = parts.sp;
   const [, F, P, lo, hi, h] = parts.find((p) => p[0] === name);
-  const k = level ? 2 * (RES[name] || 2.4) : (sp.res && sp.res[name]) || RES[name] || 2.4;
+  const k = level ? FAR * (RES[name] || 2) : (sp.res && sp.res[name]) || RES[name] || 2;
   const m = meshSDF(F, P, lo, hi, h * k);
+  // normali e colori a 16 bit (un terzo di memoria in meno, nessuna differenza a vederli)
+  const n = m.P.length / 3, N = new Int16Array(n * 3), Cc = new Uint16Array(n * 3);
+  for (let i = 0; i < n * 3; i++) { N[i] = Math.round(m.N[i] * 32767); Cc[i] = Math.round(Math.min(1, Math.max(0, m.C[i])) * 65535); }
+  m.N = N; m.C = Cc;
   if (name === 'torso') {
-    const n = m.P.length / 3, W = new Float32Array(n * 3);
+    // pelle del busto: indice 0 busto, 1 coscia sinistra, 2 coscia destra (pesi a 8 bit)
+    const W = new Uint8Array(n * 4);
     for (let i = 0; i < n; i++) {
       const w = parts.skin(m.P[3 * i], m.P[3 * i + 1], m.P[3 * i + 2]);
-      W[3 * i] = w[0]; W[3 * i + 1] = w[1]; W[3 * i + 2] = w[2];
+      const a = Math.round(w[0] * 255), b = Math.round(w[1] * 255);
+      W[4 * i] = a; W[4 * i + 1] = b; W[4 * i + 2] = Math.max(0, 255 - a - b);
     }
     m.W = W;
   }

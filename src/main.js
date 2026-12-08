@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { initPrims } from './geo.js';
 import { initTextures, setAniso, TEX } from './textures.js';
 import { initMaterials, MAT, CURVE, CAMPOS, shadowize } from './materials.js';
-import { initPools, HEROES, flyPigeon } from './characters.js';
+import { initPools, HEROES, POOL, flyPigeon } from './characters.js';
 import { Track } from './track.js';
 import { PATTERNS } from './obstacles.js';
 import { Coins, POWER, UPGRADES, UP_MAX, UP_PRICES, powerDur } from './pickups.js';
@@ -34,7 +34,8 @@ try {
   document.getElementById('loading').textContent = 'Questo dispositivo non riesce a mostrare la grafica 3D (WebGL non disponibile).';
   throw e;
 }
-let dpr = Math.min(DPR_MAX, 1.5);
+// si parte nitidi; se il telefono fatica la risoluzione scende da sola
+let dpr = DPR_MAX;
 renderer.setPixelRatio(dpr);
 // colori vivi da cartone (un po' più saturi) senza bruciare le zone molto illuminate
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
@@ -111,9 +112,11 @@ Save.load();
 const toonFirst = [(HEROES.find((h) => h.id === Save.data.sel) || HEROES[0]).spec.toon, 'capo', 'dj', 'riccio'];
 const toonBoot = toonPreload(toonFirst, 0, 1);
 toonPreload(toonFirst, 1, 0);
-toonPreload(['lama1', 'lama2'], 2, 1);
+// poi la gente per strada (tiktoker, passanti, soldati) e i maranza col coltello
+const toonStreet = ['lama1', 'lama2', ...[...POOL.tiktok, ...POOL.travel, ...POOL.soldier].map((sp) => sp.toon)];
+toonPreload(toonStreet, 2, 1);
 for (const level of [1, 0]) toonPreload(HEROES.map((h) => h.spec.toon), 3, level);
-toonPreload(['lama1', 'lama2'], 4, 0);
+toonPreload(toonStreet, 4, 0);
 setLang(Save.data.lang || detectLang());
 const snd = new Sound();
 snd.setMode(Save.data.music || 'mix');
@@ -731,7 +734,7 @@ function adaptQuality(dt) {
   // già al minimo: prima ombre più leggere, poi niente ombre (tornano le macchie sotto i piedi)
   else if (avg > 0.026 && shadowsOn && shadowSize > 1024) setShadows(true, 1024);
   else if (avg > 0.028 && shadowsOn) setShadows(false);
-  else if (avg < 0.0135 && dpr < Math.min(DPR_MAX, 1.75)) { dpr = Math.min(DPR_MAX, dpr + 0.25); renderer.setPixelRatio(dpr); resize(); }
+  else if (avg < 0.0135 && dpr < DPR_MAX) { dpr = Math.min(DPR_MAX, dpr + 0.25); renderer.setPixelRatio(dpr); resize(); }
 }
 
 // ---------- Partenza ----------

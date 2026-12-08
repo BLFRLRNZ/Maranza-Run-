@@ -7,12 +7,12 @@ import { partNames, meshPart } from './build.js';
 // Personaggi scolpiti (Rider, Studente, Bauscia, Sciura, i tre maranza e quelli col coltello).
 // Le mesh si costruiscono all'avvio, in parallelo nei worker; se i worker non si possono usare,
 // qui sul thread principale a piccoli passi. Ogni personaggio ha due livelli di dettaglio:
-// 0 da vicino e 1 da lontano (oltre LOD_FAR metri dalla telecamera, per esempio in corsa).
+// 0 da vicino e in corsa, 1 solo per chi è lontano (oltre LOD_FAR metri dalla telecamera).
 // Lo scheletro ha gli stessi nomi dei personaggi del gioco, così pose e animazioni restano quelle di characters.js.
 const SPEC = new Map(CHARS.map((c) => [c.id, c]));
 
 // ---------- Costruzione delle geometrie ----------
-const LOD_FAR = 5.0;
+const LOD_FAR = 14;
 const DONE = new Map(); // 'id:livello' -> geometrie pronte
 const LOAD = new Map(); // 'id:livello' -> { promise, resolve, parts, left, prio }
 const QUEUE = []; // parti in attesa: { id, level, kk, name, prio, n, local }
@@ -119,18 +119,15 @@ export const toonPreload = (ids, prio = 1, level = 0) => Promise.all(ids.map((id
 function geo(m) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(m.P, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(m.N, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(m.C, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(m.N, 3, true));
+  g.setAttribute('color', new THREE.BufferAttribute(m.C, 3, true));
   g.setIndex(new THREE.BufferAttribute(m.I, 1));
   if (m.W) {
     // pelle del busto: 0 = busto, 1 = coscia sinistra, 2 = coscia destra
-    const n = m.P.length / 3, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) {
-      si[4 * i + 1] = 1; si[4 * i + 2] = 2;
-      sw[4 * i] = m.W[3 * i]; sw[4 * i + 1] = m.W[3 * i + 1]; sw[4 * i + 2] = m.W[3 * i + 2];
-    }
-    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
-    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+    const n = m.P.length / 3, si = new Uint8Array(n * 4);
+    for (let i = 0; i < n; i++) { si[4 * i + 1] = 1; si[4 * i + 2] = 2; }
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(m.W, 4, true));
   }
   g.computeBoundingSphere();
   return g;

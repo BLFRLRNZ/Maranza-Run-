@@ -1,4 +1,4 @@
-import { T, U, S, smin, smax, sph, ell, cap, rbox, rcylY, seg2, extrude, sstep, lin, mix, abs, max, min, sin, cos, sqrt } from './sdf.js';
+import { T, U, S, smin, smax, sph, ell, cap, rbox, rcylY, torusY, seg2, extrude, sstep, lin, mix, abs, max, min, sin, cos, sqrt } from './sdf.js';
 
 // Personaggi "scolpiti" con le funzioni di distanza (SDF): tutti condividono lo stesso corpo e cambiano
 // vestiti, faccia, capelli, scarpe e accessori. Il codice non usa three.js, così gira anche in un worker.
@@ -36,7 +36,7 @@ export const CHARS = [
     id: 'capo', group: 'maranza', name: 'Il Capo', tag: 'Le TN nuove di zecca. Guai a chi gliele pesta.',
     skin: '#d49a6c', hair: '#1b130e', hairStyle: 'fade', cap: { color: '#d3202f', under: '#26302b', back: false },
     face: 'duro', top: 'tuta', tuta: '#25272e', stripe: '#f1f1f1', stripes: 'due', collar: 'alto', chain: 'oro', bag: 'borsello', handR: 'aperta',
-    res: { shin: 1.7 },
+    res: { shin: 1.5 },
     shoe: { style: 'tn', upper: '#f5f5f5', wave: '#1c1e25', mid: '#ffffff', air: '#86ccff', sole: '#2b2c31', lace: '#f2f2f2' },
   },
   {
@@ -65,12 +65,77 @@ export const CHARS = [
     face: 'duro', top: 'tuta', tuta: '#e6e6e6', stripe: '#17171a', stripes: 'una', collar: 'alto', chain: 'argento', bag: null, handR: 'pugno',
     shoe: { style: 'tn', upper: '#17171a', wave: '#f2f2f2', mid: '#f4f4f4', air: '#86ccff', sole: '#17171a', lace: '#17171a' },
   },
+  // tiktoker con l'asta per i selfie (gli stessi fanno anche i balletti)
+  {
+    id: 'tiktok1', group: 'tiktok', name: 'Tiktoker',
+    skin: '#f3cfae', hair: '#f4b6cf', brow: '#7a5038', hairStyle: 'coda', cap: null, earrings: 'cerchi', iris: '#3f6f9a',
+    face: 'sorriso', top: 'felpa', tuta: '#ff5fa2', collar: 'cappuccio', legs: 'jeans', pants: '#a9c8e8', handR: 'pugno',
+    shoe: { style: 'runner', upper: '#fafafa', wave: '#ff5fa2', mid: '#ffffff', air: '#ffffff', sole: '#e3e3e3', lace: '#fafafa' },
+  },
+  {
+    id: 'tiktok2', group: 'tiktok', name: 'Tiktoker',
+    skin: '#c98c5a', hair: '#efe3c2', brow: '#4a3020', hairStyle: 'ciuffo', cap: null,
+    face: 'ghigno', top: 'maglia', tuta: '#ffd23f', print: { kind: 'faccina', color: '#1a1a1a' }, legs: 'cargo', pants: '#202126', chain: 'argento', handR: 'pugno',
+    shoe: { style: 'tn', upper: '#f5f5f5', wave: '#1c1e25', mid: '#ffffff', air: '#ffd23f', sole: '#1c1e25', lace: '#f2f2f2' },
+  },
+  {
+    id: 'tiktok3', group: 'tiktok', name: 'Tiktoker',
+    skin: '#e5b083', hair: '#2a1c12', hairStyle: 'codini', cap: null, earrings: 'cerchi',
+    face: 'parla', top: 'tuta', tuta: '#b28dff', stripe: '#ffffff', stripes: 'due', collar: 'alto', handR: 'pugno',
+    shoe: { style: 'runner', upper: '#ffffff', wave: '#b28dff', mid: '#f4f4f4', air: '#ffffff', sole: '#d9d0f5', lace: '#ffffff' },
+  },
+  {
+    id: 'tiktok4', group: 'tiktok', name: 'Tiktoker',
+    skin: '#9a6238', hair: '#1c120c', hairStyle: 'lunghi', cap: null, earrings: 'cerchi', iris: '#3d2414',
+    face: 'sorriso', top: 'maglia', tuta: '#5fe0c3', print: { kind: 'cuore', color: '#ff5fa2' }, legs: 'jeans', pants: '#2a3550', handR: 'pugno',
+    shoe: { style: 'tela', upper: '#ffffff', wave: '#ffffff', mid: '#ffffff', air: '#ffffff', sole: '#2b2b2b', lace: '#ffffff' },
+  },
+  // passanti con il trolley
+  {
+    id: 'passante1', group: 'passanti', name: 'Passante',
+    skin: '#f6dcc4', hair: '#a9a9a9', hairStyle: 'gel', cap: null, glasses: 'tonde', iris: '#4b6a5a',
+    face: 'stanco', top: 'cappotto', tuta: '#c8b48a', scarf: '#7a2430', legs: 'completo', pants: '#4a4f57',
+    shoe: { style: 'classica', upper: '#4a2e1c', wave: '#4a2e1c', mid: '#4a2e1c', air: '#4a2e1c', sole: '#141414', lace: '#2a1a10' },
+  },
+  {
+    id: 'passante2', group: 'passanti', name: 'Passante',
+    skin: '#e5b083', hair: '#5b3a22', hairStyle: 'lunghi', cap: null, earrings: true,
+    face: 'rossetto', top: 'giacca', tuta: '#8a6a4a', shirt: '#f4efe6', tie: null, legs: 'jeans', pants: '#2a3550',
+    shoe: { style: 'tela', upper: '#f7f5ee', wave: '#f7f5ee', mid: '#ffffff', air: '#ffffff', sole: '#c9c2b5', lace: '#ffffff' },
+  },
+  {
+    id: 'passante3', group: 'passanti', name: 'Turista',
+    skin: '#f2c3a6', hair: '#c9a27a', hairStyle: 'fade', cap: { color: '#efe6d2', under: '#8a7a5a', back: false, logo: '#2f7f86' }, iris: '#3f6f9a',
+    face: 'sorriso', top: 'maglia', tuta: '#2f7f86', print: { kind: 'stella', color: '#ffd23f' }, legs: 'cargo', pants: '#c8b48a',
+    back: 'zaino', backColor: '#c0392b', camera: true,
+    shoe: { style: 'runner', upper: '#e9e4da', wave: '#2f7f86', mid: '#f4f4f4', air: '#f4f4f4', sole: '#3a3a3a', lace: '#e9e4da' },
+  },
+  // soldati della postazione: mimetica, basco e anfibi
+  {
+    id: 'soldato1', group: 'soldati', name: 'Soldato',
+    skin: '#e5b083', hair: '#17110c', hairStyle: 'fade', cap: { kind: 'basco', color: '#161616', badge: '#d9b54b' },
+    face: 'duro', top: 'mimetica', tuta: '#5d6b3a', collar: 'camicia', legs: 'mimetica', pants: '#5d6b3a',
+    shoe: { style: 'anfibio', upper: '#1d1b18', wave: '#1d1b18', mid: '#1d1b18', air: '#1d1b18', sole: '#0e0e0e', lace: '#141311' },
+  },
+  {
+    id: 'soldato2', group: 'soldati', name: 'Soldato',
+    skin: '#6e4226', hair: '#120c08', hairStyle: 'fade', cap: { kind: 'basco', color: '#161616', badge: '#d9b54b' }, iris: '#3d2414',
+    face: 'sorriso', top: 'mimetica', tuta: '#5d6b3a', collar: 'camicia', legs: 'mimetica', pants: '#5d6b3a',
+    shoe: { style: 'anfibio', upper: '#1d1b18', wave: '#1d1b18', mid: '#1d1b18', air: '#1d1b18', sole: '#0e0e0e', lace: '#141311' },
+  },
+  {
+    id: 'soldato3', group: 'soldati', name: 'Soldato',
+    skin: '#f3cfae', hair: '#4a3020', hairStyle: 'fade', cap: { kind: 'basco', color: '#161616', badge: '#d9b54b' }, baffi: true,
+    face: 'stanco', top: 'mimetica', tuta: '#5d6b3a', collar: 'camicia', legs: 'mimetica', pants: '#5d6b3a',
+    shoe: { style: 'anfibio', upper: '#1d1b18', wave: '#1d1b18', mid: '#1d1b18', air: '#1d1b18', sole: '#0e0e0e', lace: '#141311' },
+  },
 ];
 
 const ID = {
   skin: 1, ear: 2, lid: 3, brow: 4, mouth: 5, cap: 6, brim: 7, teeth: 8, hairTop: 9, jacket: 10, pants: 11, cuff: 12, collar: 13, gold: 14, strap: 15, bag: 16, metal: 17, neck: 18, hand: 19, sock: 20,
   outsole: 21, midsole: 22, upper: 23, lace: 24, hood: 26, cord: 27, spk: 28, spkDark: 29, spkStrap: 30, lips: 31, pearl: 32, pack: 33, pstrap: 34, pocket: 35, shirt: 36, tie: 37, lapel: 38, fur: 39,
   blouse: 40, ankle: 41, sockDark: 42, toecap: 43, leather: 44, case: 45, caseMetal: 46, hbag: 47, watch: 48, roll: 49, foot: 50,
+  scrunchie: 51, hoop: 52, baffi: 53, badge: 54, belt: 55, buckle: 56, scarf: 57, camBody: 58, lens: 59, button: 60,
 };
 const EX = 0.052, EY = 0.105, EZ = -0.118, ER = 0.034;
 export const EYE = { x: EX, y: EY, z: EZ, r: ER };
@@ -96,7 +161,7 @@ const TUFTS = [[-0.06, 0.272, -0.088, 0.05], [0.0, 0.29, -0.097, 0.054], [0.064,
 
 export function charParts(sp) {
   const C = {
-    skin: lin(sp.skin), hair: lin(sp.hair), tuta: lin(sp.tuta), stripe: lin(sp.stripe || '#ffffff'), lip: lin('#4a1d16'), teeth: lin('#f6f2ea'),
+    skin: lin(sp.skin), hair: lin(sp.hair), brow: lin(sp.brow || sp.hair), tuta: lin(sp.tuta), stripe: lin(sp.stripe || '#ffffff'), lip: lin('#4a1d16'), teeth: lin('#f6f2ea'),
     gold: lin(sp.chain === 'argento' ? '#d6dbe2' : '#f2bf3c'), strap: lin('#151517'), bag: lin('#1a1a1d'), metal: lin('#cfd3d8'), sock: lin('#fafafa'),
     cap: lin(sp.cap ? sp.cap.color : '#000'), under: lin(sp.cap ? sp.cap.under : '#000'), logo: lin(sp.cap && sp.cap.logo ? sp.cap.logo : '#fff'),
     upper: lin(sp.shoe.upper), wave: lin(sp.shoe.wave), mid: lin(sp.shoe.mid), air: lin(sp.shoe.air), sole: lin(sp.shoe.sole), lace: lin(sp.shoe.lace),
@@ -105,9 +170,13 @@ export function charParts(sp) {
     pants: lin(sp.pants || sp.tuta), zip: lin(sp.zip || '#cfd3d8'), band: lin(sp.band || '#d9dde0'), pack: lin(sp.backColor || '#000'), pstrap: lin('#2b2d33'),
     shirt: lin(sp.shirt || '#ffffff'), tie: lin(sp.tie || '#c0262d'), blouse: lin('#efe5d3'), pearl: lin('#f7f1e6'), lipstick: lin('#c41e3a'),
     case: lin(sp.caseColor || '#6b4524'), hbag: lin(sp.bagColor || '#8e1f2d'), brass: lin('#d9b45a'), darkSock: lin('#1a1a1f'),
+    print: lin(sp.print ? sp.print.color : '#000'), hoop: lin('#f2bf3c'), badge: lin(sp.cap && sp.cap.badge ? sp.cap.badge : '#d9b54b'), scarf: lin(sp.scarf || '#7a2430'),
+    vgreen: lin('#5d6b3a'), vbrown: lin('#6e5032'), vdark: lin('#262b1c'), vsand: lin('#a39466'), belt: lin('#2b2a22'), scrunchie: lin('#f7f3ea'),
   };
   const back = sp.cap && sp.cap.back, face = sp.face, hs = sp.hairStyle, top = sp.top, legs = sp.legs || 'tuta', shoeStyle = sp.shoe.style;
-  const tutaLike = top === 'tuta' || top === 'rider' || top === 'felpa';
+  const tutaLike = top === 'tuta' || top === 'rider' || top === 'felpa' || top === 'maglia' || top === 'mimetica';
+  const coatLike = top === 'pelliccia' || top === 'cappotto';
+  const beret = sp.cap && sp.cap.kind === 'basco';
 
   // ---------------- Testa ----------------
   const lidLine = (ex, ey, x) => {
@@ -138,6 +207,7 @@ export function charParts(sp) {
       }
     }
   }
+  let lastSkin = 1, lastHair = 1;
   function head(x, y, z) {
     const X = abs(x);
     T.id = ID.skin;
@@ -149,7 +219,8 @@ export function charParts(sp) {
       let e = ell(X - 0.14, y - 0.09, z - 0.015, 0.022, 0.038, 0.03);
       e = smax(e, -ell(X - 0.157, y - 0.088, z - 0.012, 0.011, 0.022, 0.016), 0.01);
       d = U(d, e, 0.015, ID.ear);
-      if (sp.earrings) d = U(d, sph(X - 0.146, y - 0.046, z - 0.012, 0.0095), 0.002, ID.pearl);
+      if (sp.earrings === 'cerchi') { const q = sqrt((y - 0.03) * (y - 0.03) + (z - 0.014) * (z - 0.014)) - 0.021; d = U(d, sqrt(q * q + (X - 0.15) * (X - 0.15)) - 0.0056, 0.002, ID.hoop); }
+      else if (sp.earrings) d = U(d, sph(X - 0.146, y - 0.046, z - 0.012, 0.0095), 0.002, ID.pearl);
     }
     d = U(d, ell(x, y - 0.062, z + 0.15, 0.024, 0.03, 0.027), 0.02, ID.skin);
     d = U(d, ell(X - 0.017, y - 0.048, z + 0.142, 0.012, 0.011, 0.012), 0.012, ID.skin);
@@ -197,33 +268,68 @@ export function charParts(sp) {
       d = U(d, ell(x, y - 0.007, z + 0.127, 0.027, 0.0105, 0.012), 0.006, ID.lips);
       d = S(d, cap(x, y, z, -0.031, 0.017, -0.131, 0.031, 0.017, -0.131, 0.0028, 0.0028), 0.002, ID.mouth);
     }
+    // baffi
+    if (sp.baffi && z < -0.1 && abs(y - 0.03) < 0.03) {
+      const bx = X - 0.022, by = y - 0.031 + 0.25 * bx * bx * 40;
+      d = U(d, ell(bx, by, z + 0.137, 0.03, 0.0105, 0.012), 0.008, ID.baffi);
+    }
     // capelli
+    lastSkin = d; lastHair = 1;
     if (hs === 'ricci' && y > 0.06) {
       let hm = ell(x, y - 0.172, z - 0.005, 0.144, 0.132, 0.158);
       for (const [cx, cy, cz, r] of CURLS) { const dd = sph(x - cx, y - cy, z - cz, r); if (dd < 0.05) hm = smin(hm, dd, 0.008); }
       hm = smax(hm, -(y - 0.118 + 0.02 * sstep(0.05, 0.15, z) - 0.085 * sstep(-0.03, -0.12, z)), 0.02);
-      d = U(d, hm, 0.006, ID.hairTop);
+      lastHair = hm; d = U(d, hm, 0.006, ID.hairTop);
     } else if (hs === 'ciuffo' && y > 0.01) {
       let hm = ell(x, y - 0.155, z, 0.153, 0.162, 0.166);
       hm = smax(hm, -(y - (0.075 + 0.13 * sstep(-0.02, -0.12, z) - 0.06 * sstep(0.03, 0.14, z))), 0.025);
       for (const [cx, cy, cz, r] of TUFTS) hm = smin(hm, sph(x - cx, y - cy, z - cz, r), 0.03);
       hm += 0.003 * sin(Math.atan2(x, z) * 14 + y * 20);
-      d = U(d, hm, 0.008, ID.hairTop);
+      lastHair = hm; d = U(d, hm, 0.008, ID.hairTop);
     } else if (hs === 'gel' && y > 0.01) {
       let hm = ell(x, y - 0.15, z - 0.008, 0.149, 0.158, 0.163);
       hm = smin(hm, ell(x, y - 0.262, z + 0.075, 0.105, 0.048, 0.065), 0.04);
       hm = smax(hm, -(y - (0.1 + 0.115 * sstep(-0.02, -0.12, z) - 0.07 * sstep(0.03, 0.14, z))), 0.02);
       if (y > 0.16) hm += 0.0022 * sin(x * 150);
-      d = U(d, hm, 0.006, ID.hairTop);
+      lastHair = hm; d = U(d, hm, 0.006, ID.hairTop);
+    } else if ((hs === 'coda' || hs === 'codini' || hs === 'lunghi') && y > (hs === 'lunghi' ? -0.13 : -0.02)) {
+      // calotta con la riga in mezzo; poi coda alta, due codini o capelli lunghi fino alle spalle
+      let hm = ell(x, y - 0.155, z - 0.008, 0.149, 0.158, 0.162);
+      hm = smax(hm, -(y - (0.085 + 0.148 * sstep(-0.02, -0.12, z) - 0.03 * sstep(0.03, 0.14, z))), 0.025);
+      if (hs === 'coda') {
+        hm = smin(hm, cap(x, y, z, 0, 0.265, 0.115, 0, 0.215, 0.2, 0.048, 0.05), 0.03);
+        hm = smin(hm, cap(x, y, z, 0, 0.215, 0.2, 0.004, 0.09, 0.225, 0.05, 0.036), 0.03);
+        hm = smin(hm, cap(x, y, z, 0.004, 0.09, 0.225, 0.012, 0.0, 0.205, 0.036, 0.012), 0.02);
+        lastHair = hm + 0.0022 * sin(x * 140 + z * 30); d = U(d, lastHair, 0.008, ID.hairTop);
+        d = U(d, torusY(x, (y - 0.258) * 0.51 - (z - 0.13) * 0.86, (z - 0.13) * 0.51 + (y - 0.258) * 0.86, 0.05, 0.014), 0.004, ID.scrunchie);
+      } else if (hs === 'codini') {
+        for (const s2 of [-1, 1]) hm = smin(hm, sph(x - s2 * 0.094, y - 0.292, z - 0.022, 0.068), 0.03);
+        lastHair = hm; d = U(d, hm, 0.008, ID.hairTop);
+      } else {
+        // dietro e ai lati scendono fino alle spalle; davanti la faccia resta libera
+        let lh = smax(ell(x, y - 0.06, z - 0.045, 0.172, 0.205, 0.158), -(z + 0.042), 0.025);
+        lh = smax(lh, -(y + 0.118), 0.03);
+        hm = smin(hm, lh, 0.03);
+        lastHair = hm + 0.0024 * sin(Math.atan2(x, z - 0.02) * 26); d = U(d, lastHair, 0.008, ID.hairTop);
+      }
     } else if (hs === 'chignon' && y > 0.01) {
       let hm = ell(x, y - 0.16, z - 0.01, 0.153, 0.163, 0.168);
       hm = smax(hm, -(y - (0.085 + 0.125 * sstep(-0.02, -0.12, z) - 0.03 * sstep(0.03, 0.14, z))), 0.025);
       hm = smin(hm, sph(x, y - 0.278, z - 0.112, 0.074), 0.03);
       hm += 0.0026 * sin(Math.atan2(x, z - 0.01) * 22);
-      d = U(d, hm, 0.008, ID.hairTop);
+      lastHair = hm; d = U(d, hm, 0.008, ID.hairTop);
+    }
+    // basco del soldato: fascia intorno alla testa e cupola morbida tirata sul lato destro, fregio a sinistra
+    if (beret && y > 0.1) {
+      const yb = 0.176 - 0.1 * z;
+      let ber = smax(ell(x, y - 0.135, z - 0.005, 0.156, 0.164, 0.167), -(y - yb), 0.008);
+      ber = smin(ber, rcylY(x - 0.04, y - 0.25 + 0.2 * x, z - 0.006, 0.172, -0.034, 0.034, 0.031), 0.05);
+      d = U(d, ber, 0.004, ID.cap);
+      d = U(d, max(abs(y - yb - 0.004) - 0.011, ell(x, y - 0.135, z - 0.005, 0.163, 0.171, 0.174)), 0.003, ID.brim);
+      d = U(d, ell(x + 0.064, y - 0.218, z + 0.137, 0.018, 0.022, 0.009), 0.002, ID.badge);
     }
     // cappellino (anche girato all'indietro)
-    if (sp.cap) {
+    if (sp.cap && !beret) {
       const zz = back ? -(z - 0.005) + 0.005 : z;
       let crown = ell(x, y - 0.135, zz - 0.005, 0.156, 0.164, 0.167);
       crown = smin(crown, ell(x, y - 0.19, zz + 0.03, 0.14, 0.12, 0.125), 0.03);
@@ -242,6 +348,19 @@ export function charParts(sp) {
     return d;
   }
   function paintHead(x, y, z, nx, ny, nz, id) {
+    if ((id === ID.hairTop || id === ID.skin) && lastHair < 0.02 && abs(lastSkin - lastHair) < 0.006) {
+      const k = sstep(-0.0045, 0.0045, lastSkin - lastHair);
+      return mix(paintHeadId(x, y, z, nx, ny, nz, ID.skin), paintHeadId(x, y, z, nx, ny, nz, ID.hairTop), k);
+    }
+    return paintHeadId(x, y, z, nx, ny, nz, id);
+  }
+  function paintHeadId(x, y, z, nx, ny, nz, id) {
+    if (id === ID.hoop) return C.hoop;
+    if (id === ID.baffi) return mix(C.hair, BLACK, 0.15);
+    if (id === ID.scrunchie) return C.scrunchie;
+    if (id === ID.badge) return mix(C.badge, WHITE, 0.25 * Math.pow(max(0, -nz), 4));
+    if (beret && id === ID.cap) return mix(C.cap, WHITE, 0.05 * (0.5 + 0.5 * sin(x * 90 + z * 70)));
+    if (beret && id === ID.brim) return mix(C.cap, lin('#3a2a1c'), 0.5);
     if (id === ID.cap) {
       const zc = back ? -(z - 0.004) : z - 0.004;
       const a = Math.atan2(x, zc), rr = sqrt(x * x + zc * zc);
@@ -255,6 +374,13 @@ export function charParts(sp) {
       if (hs === 'gel') return mix(C.hair, WHITE, 0.16 * Math.pow(max(0, sin(x * 150)), 6) + 0.06 * sstep(0.25, 0.3, y));
       if (hs === 'chignon') return mix(C.hair, mix(C.hair, BLACK, 0.35), 0.5 + 0.5 * sin(Math.atan2(x, z - 0.01) * 22 + 1.2));
       if (hs === 'ciuffo') return mix(mix(C.hair, BLACK, 0.18 * (0.5 + 0.5 * sin(Math.atan2(x, z) * 14 + y * 20))), WHITE, 0.08 * sstep(0.25, 0.32, y));
+      if (hs === 'coda' || hs === 'codini' || hs === 'lunghi') {
+        // ciocche e riflessi, con la riga in mezzo sulla fronte
+        let col = mix(C.hair, mix(C.hair, BLACK, 0.3), 0.5 + 0.5 * sin(x * 120 + 0.6 * sin(y * 40)));
+        col = mix(col, mix(C.hair, WHITE, 0.3), 0.35 * Math.pow(max(0, ny), 6));
+        if (z < -0.02 && y > 0.2) col = mix(col, mix(C.hair, BLACK, 0.45), cov(abs(x) - 0.0035, 0.003));
+        return col;
+      }
       return mix(C.hair, mix(C.hair, WHITE, 0.1), sstep(0.2, 0.32, y) * 0.6);
     }
     if (id === ID.mouth) return face === 'rossetto' ? mix(C.lipstick, BLACK, 0.5) : C.lip;
@@ -262,7 +388,7 @@ export function charParts(sp) {
     if (id === ID.teeth) return C.teeth;
     if (id === ID.pearl) return C.pearl;
     if ((id === ID.brow || id === ID.skin || id === ID.lid) && y > 0.12 && y < 0.2 && z < -0.08)
-      return mix(skinBase(x, y, z, id === ID.brow ? ID.skin : id), C.hair, cov(brows(x, y, z) - 0.002, 0.0032));
+      return mix(skinBase(x, y, z, id === ID.brow ? ID.skin : id), C.brow, cov(brows(x, y, z) - 0.002, 0.0032));
     return skinBase(x, y, z, id);
   }
   function skinBase(x, y, z, id) {
@@ -275,7 +401,7 @@ export function charParts(sp) {
     if (id === ID.skin) {
       let col = C.skin;
       // sfumatura rasata ai lati e dietro (e sotto la chiusura del cappellino)
-      const fadeK = hs === 'fade' ? 0.85 : hs === 'ricci' ? 0.78 : hs === 'chignon' ? 0 : 0.45;
+      const fadeK = hs === 'fade' ? (beret ? 0.7 : 0.85) : hs === 'ricci' ? 0.78 : hs === 'chignon' || hs === 'coda' || hs === 'codini' || hs === 'lunghi' ? 0 : 0.45;
       if (fadeK > 0) {
         const hy = (hs === 'fade' ? 0.055 : 0.035) - 0.08 * sstep(-0.05, 0.12, z);
         let t = sstep(hy, hy + 0.1, y) * sstep(-0.088, -0.062, z);
@@ -322,7 +448,29 @@ export function charParts(sp) {
     let b = cap(x, y, z / 0.78, 0, -0.28, 0, 0, 0.4, 0.012, 0.245, 0.205) * 0.78;
     b = smax(b, -(y + 0.335), 0.03);
     b = smin(b, ell(X - 0.16, y - 0.46, z, 0.1, 0.075, 0.1), 0.06);
-    return b + 0.005 * fur(x, y, z);
+    return top === 'pelliccia' ? b + 0.005 * fur(x, y, z) : b + fold(y, -0.3, 0.1, 0.0025, 30) * (0.6 + 0.4 * sin(Math.atan2(x, z) * 7));
+  }
+  // davanti della giacca (per bottoni e accessori appoggiati sopra)
+  const jacketFront = (y) => -0.7 * (0.184 + 0.016 * (y - 0.03) / 0.36);
+  const coatFront = (y) => -0.78 * (0.245 - 0.04 * (y + 0.28) / 0.68);
+  // mimetica vegetata: macchie verdi, marroni, sabbia e quasi nere
+  const camoAt = (x, y, z) => {
+    const a = sin(x * 41 + 1.4 * sin(y * 29 + z * 19)) + sin(y * 37 + 1.2 * sin(z * 33 + x * 17)) + sin(z * 43 + 1.3 * sin(x * 27 - y * 23));
+    const b = sin(x * 59 - y * 47 + 1.6 * sin(z * 41)) + sin(y * 53 + z * 49 + 1.5 * sin(x * 37));
+    let col = C.vgreen;
+    col = mix(col, C.vbrown, sstep(0.55, 0.8, a));
+    col = mix(col, C.vsand, sstep(-1.1, -1.35, a));
+    return mix(col, C.vdark, sstep(0.9, 1.15, b));
+  };
+  // stampa sul petto della maglietta: cuore, stella o faccina
+  function printCov(x, y) {
+    const k = sp.print.kind, u = x, v = y - 0.365;
+    if (k === 'cuore') { const a = u / 0.046, b = v / 0.046 + 0.1; const f = Math.pow(a * a + b * b - 1, 3) - a * a * b * b * b; return sstep(0.03, -0.03, f); }
+    const r = sqrt(u * u + v * v), th = Math.atan2(u, v);
+    if (k === 'stella') return cov(r - 0.052 * (0.6 + 0.4 * cos(5 * th)), 0.003);
+    let c = cov(abs(r - 0.05) - 0.0055, 0.0025);
+    for (const s2 of [-1, 1]) c = max(c, cov(sqrt((u - s2 * 0.018) ** 2 + (v - 0.014) ** 2) - 0.008, 0.0025));
+    return max(c, cov(abs(r - 0.028) - 0.005, 0.0025) * sstep(0.0, -0.01, v));
   }
   function collar(x, y, z) {
     let c = cap(x, y, z, 0, 0.5, 0.0, 0, 0.66, 0.012, 0.078, 0.071);
@@ -354,7 +502,7 @@ export function charParts(sp) {
     T.id = ID.pants;
     const P = pantsP(x, y, z);
     let d = P, surf;
-    if (legs === 'cargo' && y < -0.04 && y > -0.28) for (const s of [1, -1]) {
+    if ((legs === 'cargo' || legs === 'mimetica') && y < -0.04 && y > -0.28) for (const s of [1, -1]) {
       const lx = s * x - HX;
       if (lx > 0.03) d = U(d, max(max(abs(y + 0.16) - 0.07, abs(z - 0.006) - 0.052), shell(thighBase(lx, y, z), 0.005)), 0.002, ID.pocket);
     }
@@ -364,12 +512,28 @@ export function charParts(sp) {
       d = U(d, jb, 0.006, ID.jacket);
       surf = jb;
       if (sp.collar === 'alto') { const cl = collar(x, y, z); d = U(d, cl, 0.02, ID.collar); surf = min(jb, cl); }
-      else {
+      else if (sp.collar === 'camicia') {
+        let sc = rcylY(x, y, z, 0.07, 0.575, 0.645, 0.009);
+        sc = smax(sc, -cap(x, y, z, 0, 0.5, 0.012, 0, 0.8, 0.014, 0.058), 0.004);
+        for (const s2 of [-1, 1]) sc = smin(sc, cap(x, y, z, s2 * 0.016, 0.6, -0.063, s2 * 0.062, 0.54, -0.083, 0.013), 0.007);
+        d = U(d, sc, 0.005, ID.collar);
+      } else if (top === 'maglia') {
+        d = U(d, torusY(x, y - 0.578 - 0.06 * z, z - 0.012, 0.064, 0.0115), 0.01, ID.collar);
+      } else {
         const hd = hood(x, y, z); d = U(d, hd, 0.012, ID.hood); surf = min(jb, hd);
-        for (const s of [-1, 1]) d = U(d, cap(x, y, z, s * 0.04, 0.55, -0.078, s * 0.044, 0.432, -0.143, 0.0062, 0.0062), 0.004, ID.cord);
-        for (const s of [-1, 1]) d = U(d, cap(x, y, z, s * 0.044, 0.436, -0.143, s * 0.045, 0.408, -0.147, 0.0085, 0.0085), 0.003, ID.metal);
+        for (const s of [-1, 1]) d = U(d, cap(x, y, z, s * 0.04, 0.55, -0.078, s * 0.044, 0.432, -0.146, 0.0085, 0.0085), 0.004, ID.cord);
+        for (const s of [-1, 1]) d = U(d, cap(x, y, z, s * 0.044, 0.436, -0.146, s * 0.045, 0.406, -0.15, 0.0108, 0.0108), 0.003, ID.metal);
       }
       if (sp.collar === 'alto') d = U(d, rbox(x, y - 0.598, z + 0.079, 0.0065, 0.016, 0.0042, 0.003), 0.002, ID.metal);
+      if (top === 'mimetica' && z < 0) {
+        for (const by of [0.49, 0.39, 0.29, 0.19, 0.09]) d = U(d, sph(x, y - by, z - jacketFront(by) + 0.002, 0.0085), 0.002, ID.button);
+        if (y > 0.26 && y < 0.47 && X > 0.03 && X < 0.145) {
+          d = U(d, max(max(abs(X - 0.088) - 0.05, abs(y - 0.355) - 0.06), shell(jb, 0.0042)), 0.002, ID.pocket);
+          d = U(d, max(max(abs(X - 0.088) - 0.054, abs(y - 0.408) - 0.017), shell(jb, 0.0068)), 0.002, ID.pocket);
+          d = U(d, sph(X - 0.088, y - 0.4, z - jacketFront(0.4) + 0.009, 0.0065), 0.002, ID.button);
+        }
+        if (y < 0.03) d = U(d, rbox(x, y + 0.019, z + 0.114, 0.03, 0.024, 0.006, 0.005), 0.003, ID.buckle);
+      }
       // tasca a marsupio della felpa
       if (top === 'felpa' && z < -0.02 && y > 0.03 && y < 0.24) {
         const hw = 0.122 - 0.26 * (y - 0.055);
@@ -385,12 +549,14 @@ export function charParts(sp) {
         let w = 0.034 * sstep(0.27, 0.5, y) * (1 - sstep(0.6, 0.64, y));
         w *= 1 - 0.7 * cov(abs(y - 0.515) - 0.006, 0.004);
         if (w > 0.002) d = U(d, max(max(abs(V - w / 2) - w / 2, shell(jb, 0.0042)), 0.25 - y), 0.002, ID.lapel);
-        // cravatta: nodo e pala con la punta
-        d = U(d, rbox(x, y - 0.592, z + 0.07, 0.016, 0.017, 0.012, 0.008), 0.003, ID.tie);
-        const tw = 0.016 + 0.05 * (0.575 - y);
-        d = U(d, max(max(X - tw, abs(jb + 0.011 - 0.0045) - 0.0045), max(y - 0.578, 0.255 + 0.9 * X - y)), 0.002, ID.tie);
-        // pochette
-        d = U(d, rbox(x + 0.105, y - 0.418, z + 0.116, 0.018, 0.011, 0.006, 0.004), 0.002, ID.tie);
+        if (sp.tie) {
+          // cravatta: nodo e pala con la punta
+          d = U(d, rbox(x, y - 0.592, z + 0.07, 0.016, 0.017, 0.012, 0.008), 0.003, ID.tie);
+          const tw = 0.016 + 0.05 * (0.575 - y);
+          d = U(d, max(max(X - tw, abs(jb + 0.011 - 0.0045) - 0.0045), max(y - 0.578, 0.255 + 0.9 * X - y)), 0.002, ID.tie);
+          // pochette
+          d = U(d, rbox(x + 0.105, y - 0.418, z + 0.116, 0.018, 0.011, 0.006, 0.004), 0.002, ID.tie);
+        }
       }
       // colletto della camicia con le punte
       let sc = rcylY(x, y, z, 0.064, 0.582, 0.655, 0.008);
@@ -398,6 +564,18 @@ export function charParts(sp) {
       for (const s of [-1, 1]) sc = smin(sc, cap(x, y, z, s * 0.012, 0.6, -0.058, s * 0.046, 0.556, -0.07, 0.011), 0.006);
       d = U(d, sc, 0.004, ID.shirt);
       for (const by of [0.205, 0.125]) { const r = 0.176 + 0.024 * (by + 0.05) / 0.44; d = U(d, sph(x, y - by, z + 0.68 * r - 0.001, 0.0095), 0.002, ID.metal); }
+    } else if (top === 'cappotto') {
+      const cb = coat(x, y, z);
+      d = U(d, cb, 0, ID.jacket);
+      surf = cb;
+      if (z < 0) for (const s2 of [-1, 1]) for (const by of [0.13, 0.24, 0.35]) d = U(d, sph(x - s2 * 0.056, y - by, z - coatFront(by) + 0.003, 0.0105), 0.002, ID.button);
+      d = U(d, max(abs(y - 0.06) - 0.021, shell(cb, 0.006)), 0.003, ID.belt);
+      if (z < 0) d = U(d, rbox(x, y - 0.06, z - coatFront(0.06) + 0.01, 0.032, 0.029, 0.007, 0.006), 0.003, ID.buckle);
+      // sciarpa intorno al collo, con un capo che scende davanti
+      const dy = y - 0.565, dz = z - 0.015, ly = dy * HC + dz * HSN, lz = -dy * HSN + dz * HC;
+      const q = sqrt(x * x / 1.2 + lz * lz) - 0.088;
+      d = U(d, sqrt(q * q + ly * ly) - 0.036, 0.02, ID.scarf);
+      d = U(d, rbox(x + 0.052, y - 0.39, z - coatFront(0.39) + 0.012, 0.033, 0.13, 0.009, 0.007), 0.01, ID.scarf);
     } else if (top === 'pelliccia') {
       const cb = coat(x, y, z);
       d = U(d, cb, 0, ID.fur);
@@ -419,6 +597,14 @@ export function charParts(sp) {
       const big = sp.bag === 'marsupio' ? 1.25 : 1;
       const yc = (sp.collar === 'alto' ? 0.488 : 0.47) + 17 * x * x, dist = (y - yc) / sqrt(1 + 1156 * x * x);
       d = U(d, max(abs(surf - 0.006 * big) - 0.0058 * big, abs(dist) - (0.0068 + 0.0018 * abs(sin(x * 190))) * big), 0, ID.gold);
+    }
+    // macchina fotografica al collo (turista)
+    if (sp.camera && z < 0 && abs(x) < 0.13 && y > 0.22 && y < 0.64) {
+      const yc = 0.3 + 30 * x * x, dist = (y - yc) / sqrt(1 + 3600 * x * x);
+      if (y > 0.31) d = U(d, max(abs(surf - 0.006) - 0.005, abs(dist) - 0.0085), 0, ID.strap);
+      const zc = jacketFront(0.29) - 0.027;
+      d = U(d, rbox(x, y - 0.29, z - zc, 0.058, 0.036, 0.024, 0.009), 0.004, ID.camBody);
+      d = U(d, cap(x, y, z, 0.008, 0.286, zc - 0.015, 0.008, 0.286, zc - 0.05, 0.021, 0.019), 0.004, ID.lens);
     }
     // tracolla: dalla spalla destra al fianco sinistro
     if (sp.bag) {
@@ -460,7 +646,7 @@ export function charParts(sp) {
         return mix(col, paintTorsoTop(x, y, z, nx, ny, nz, ID.jacket), sstep(-w, w, min(P, B) - J));
       }
       if (top === 'giacca') return mix(pc, paintTorsoTop(x, y, z, nx, ny, nz, ID.jacket), sstep(-w, w, P - suit(x, y, z, P)));
-      if (top === 'pelliccia') return mix(pc, paintTorsoTop(x, y, z, nx, ny, nz, ID.fur), sstep(-w, w, P - coat(x, y, z)));
+      if (coatLike) return mix(pc, paintTorsoTop(x, y, z, nx, ny, nz, top === 'pelliccia' ? ID.fur : ID.jacket), sstep(-w, w, P - coat(x, y, z)));
       return pc;
     }
     return paintTorsoTop(x, y, z, nx, ny, nz, id);
@@ -468,6 +654,34 @@ export function charParts(sp) {
   function paintTorsoTop(x, y, z, nx, ny, nz, id) {
     const X = abs(x);
     if (id === ID.neck) return C.skin;
+    if (id === ID.button) return top === 'mimetica' ? lin('#2d2f24') : mix(C.tuta, BLACK, 0.55);
+    if (id === ID.buckle) return top === 'mimetica' ? lin('#8f8f80') : mix(C.tuta, BLACK, 0.25);
+    if (id === ID.belt) return mix(C.tuta, BLACK, 0.12);
+    if (id === ID.scarf) return mix(C.scarf, BLACK, 0.12 * (0.5 + 0.5 * sin(y * 260 + x * 40)));
+    if (id === ID.camBody) return mix(lin('#1d1d20'), lin('#9a9aa0'), cov(abs(y - 0.318) - 0.006, 0.003));
+    if (id === ID.lens) return mix(lin('#0d0d10'), lin('#b9bcc2'), cov(abs(sqrt((x - 0.008) ** 2 + (y - 0.286) ** 2) - 0.017) - 0.003, 0.002));
+    if (top === 'mimetica' && (id === ID.jacket || id === ID.pocket || id === ID.cuff || (id === ID.collar && y > 0.03))) {
+      let col = camoAt(x, y, z);
+      if (id === ID.pocket) col = mix(col, mix(col, BLACK, 0.45), cov(abs(y - 0.392) - 0.002, 0.002));
+      if (id === ID.jacket && z < 0 && y > 0.04 && y < 0.55) col = mix(col, mix(col, BLACK, 0.4), cov(abs(X - 0.016) - 0.0018, 0.0016));
+      return col;
+    }
+    if (top === 'mimetica' && id === ID.collar) {
+      // cinturone di tela con le cuciture
+      return mix(C.belt, mix(C.belt, WHITE, 0.15), cov(abs(abs(y + 0.019) - 0.019) - 0.0015, 0.0015));
+    }
+    if (top === 'maglia' && id === ID.jacket) {
+      let col = mix(C.tuta, BLACK, 0.03 * (0.5 + 0.5 * sin(x * 210 + y * 30)));
+      if (sp.print && z < -0.05 && y > 0.29 && y < 0.44 && X < 0.08) col = mix(col, C.print, printCov(x, y));
+      return col;
+    }
+    if (top === 'maglia' && id === ID.collar) return mix(C.tuta, BLACK, 0.1 + 0.05 * (1 + sin(Math.atan2(z, x) * 60)));
+    if (top === 'cappotto' && id === ID.jacket) {
+      let col = mix(C.tuta, BLACK, 0.04 * (0.5 + 0.5 * sin((x + y) * 240)));
+      // abbottonatura doppiopetto: il bordo del lembo sopra
+      if (z < 0 && y > -0.33 && y < 0.45) col = mix(col, mix(C.tuta, BLACK, 0.35), cov(abs(x - 0.092) - 0.0022, 0.002));
+      return col;
+    }
     if (id === ID.gold) return C.gold;
     if (id === ID.metal) return top === 'giacca' ? mix(C.tuta, BLACK, 0.5) : C.metal;
     if (id === ID.strap) return sp.bag === 'marsupio' ? lin('#202020') : C.strap;
@@ -535,10 +749,19 @@ export function charParts(sp) {
   // ---------------- Braccia (lato destro; il sinistro è specchiato) ----------------
   const stripeAt = (nx, ny, nz, w = 1) => (ny > 0.75 || nx < 0.1 ? 0 : stripeCov(Math.atan2(nz, nx) * w, 0.07));
   function armU(x, y, z) {
-    if (top === 'pelliccia') {
-      T.id = ID.fur;
+    if (coatLike) {
+      T.id = top === 'pelliccia' ? ID.fur : ID.jacket;
       let d = cap(x, y, z, 0, -0.01, 0, 0, -0.235, 0, 0.088, 0.08);
-      return smin(d, sph(x + 0.018, y + 0.012, z, 0.082), 0.035) + 0.005 * fur(x, y, z);
+      d = smin(d, sph(x + 0.018, y + 0.012, z, 0.082), 0.035);
+      return top === 'pelliccia' ? d + 0.005 * fur(x, y, z) : d + fold(y, -0.24, -0.12, 0.0025, 60) * (z < 0 ? 1 : 0.4);
+    }
+    if (top === 'maglia') {
+      // manica corta con l'orlo, poi il braccio nudo fino al gomito
+      T.id = ID.jacket;
+      let sl = cap(x, y, z, 0, -0.01, 0, 0, -0.1, 0, 0.074, 0.071);
+      sl = smin(sl, sph(x + 0.016, y + 0.012, z, 0.072), 0.035);
+      sl = smax(sl, -(y + 0.118 - 0.02 * x / 0.07), 0.012);
+      return U(sl, cap(x, y, z, 0, -0.04, 0, 0, -0.24, 0, 0.05, 0.044), 0.006, ID.hand);
     }
     T.id = ID.jacket;
     if (top === 'giacca') { const d = cap(x, y, z, 0, -0.01, 0, 0, -0.235, 0, 0.075, 0.066); return smin(d, sph(x + 0.012, y + 0.006, z, 0.074), 0.03); }
@@ -546,8 +769,16 @@ export function charParts(sp) {
     d = smin(d, sph(x + 0.016, y + 0.012, z, 0.072), 0.035);
     return d + fold(y, -0.25, -0.15, 0.003, 70) * (z < 0 ? 1 : 0.35) * (0.75 + 0.25 * sin(x * 60));
   }
-  function paintArm(x, y, z, nx, ny, nz, id) {
+  function paintArm(x, y, z, nx, ny, nz, id, part) {
     if (id === ID.hand) return C.skin;
+    if (top === 'mimetica' && (id === ID.jacket || id === ID.cuff)) {
+      let col = camoAt(x * 1.3, y * 1.3, z * 1.3);
+      // bandierina tricolore sulla spalla
+      if (part === 'U' && nx > 0.5 && y < -0.035 && y > -0.1 && abs(z) < 0.034) col = z < -0.011 ? lin('#1f8a4c') : z < 0.011 ? lin('#f4f2ea') : lin('#cf2a3a');
+      return col;
+    }
+    if (top === 'maglia' && id === ID.jacket) return mix(C.tuta, BLACK, 0.03 * (0.5 + 0.5 * sin(x * 210 + y * 30)));
+    if (top === 'cappotto' && id === ID.jacket) return mix(C.tuta, BLACK, 0.04 * (0.5 + 0.5 * sin((x + y) * 240)));
     if (id === ID.cuff) return mix(C.tuta, BLACK, 0.12 + 0.06 * (1 + sin(Math.atan2(z, x) * 36)));
     if (id === ID.shirt) return C.shirt;
     if (id === ID.watch) return y < -0.178 + 0.0 && nx > 0.6 && abs(z) < 0.012 ? lin('#f4f0e6') : C.gold;
@@ -606,6 +837,12 @@ export function charParts(sp) {
       d = smax(d, -(y + 0.14), 0.02) + 0.005 * fur(x, y, z);
       return U(d, rcylY(x, y, z, 0.07, -0.178, -0.122, 0.022) + 0.009 * fur(x * 1.3, y * 1.3, z * 1.3), 0.012, ID.fur);
     }
+    if (top === 'cappotto') {
+      let d = cap(x, y, z, 0, 0.005, 0, 0, -0.14, -0.004, 0.074, 0.07);
+      d = smax(d, -(y + 0.155), 0.012);
+      return U(d, rcylY(x, y, z, 0.068, -0.165, -0.13, 0.01), 0.006, ID.cuff);
+    }
+    if (top === 'maglia') { T.id = ID.hand; return cap(x, y, z, 0, 0.012, 0, 0, -0.16, -0.004, 0.045, 0.036); }
     let d = cap(x, y, z, 0, 0.005, 0, 0, -0.13, -0.004, 0.061, 0.066);
     d = smax(d, -(y + 0.15), 0.02);
     d += fold(y, -0.14, -0.03, 0.0026, 62) * (z < 0 ? 1 : 0.5) * (0.75 + 0.25 * sin(x * 55 + 1));
@@ -668,7 +905,7 @@ export function charParts(sp) {
   function thighCore(x, y, z) {
     if (legs === 'completo') return cap(x, y, z, 0.004, 0.0, 0, 0, -0.355, 0.004, 0.09, 0.085);
     if (legs === 'collant') return cap(x, y, z, 0.004, 0.0, 0, 0, -0.355, 0.004, 0.075, 0.058);
-    if (legs === 'chino') return cap(x, y, z, 0.004, 0.0, 0, 0, -0.355, 0.004, 0.093, 0.088) + fold(y, -0.37, -0.26, 0.0022, 60) * (z < 0 ? 1 : 0.3);
+    if (legs === 'chino' || legs === 'jeans') return cap(x, y, z, 0.004, 0.0, 0, 0, -0.355, 0.004, 0.093, 0.088) + fold(y, -0.37, -0.26, 0.0022, 60) * (z < 0 ? 1 : 0.3);
     let d = cap(x, y, z, 0.004, 0.0, 0, 0, -0.355, 0.004, 0.094, 0.086);
     { const t = sstep(-0.05, -0.3, y) * (1 - sstep(-0.3, -0.36, y)); d += t * 0.0028 * sin(Math.atan2(z, -x) * 5 + y * 26) * (x < 0.02 ? 1 : 0.3); }
     d += fold(y, -0.37, -0.25, 0.0032, 58) * (z < 0 ? 1 : 0.3) * (0.7 + 0.3 * sin(x * 40));
@@ -677,21 +914,32 @@ export function charParts(sp) {
   function thigh(x, y, z) {
     T.id = ID.pants;
     let d = thighBase(x, y, z);
-    if (legs === 'cargo' && x > 0.03 && y < -0.04 && y > -0.28) d = U(d, max(max(abs(y + 0.16) - 0.07, abs(z - 0.006) - 0.052), shell(d, 0.005)), 0.002, ID.pocket);
+    if ((legs === 'cargo' || legs === 'mimetica') && x > 0.03 && y < -0.04 && y > -0.28) d = U(d, max(max(abs(y + 0.16) - 0.07, abs(z - 0.006) - 0.052), shell(d, 0.005)), 0.002, ID.pocket);
     return d;
   }
-  const SSZ = { tn: 1.15, runner: 1.12, tela: 1.1, classica: 1.12, tacco: 1.0 }, GND = 0.43, SS = SSZ[shoeStyle] || 1.15;
+  const SSZ = { tn: 1.15, runner: 1.12, tela: 1.1, classica: 1.12, tacco: 1.0, anfibio: 1.1 }, GND = 0.43, SS = SSZ[shoeStyle] || 1.15;
   function paintLeg(x, y, z, nx, ny, nz, id, part) {
     if (id === ID.cuff) return mix(C.pants, BLACK, 0.12 + 0.06 * (1 + sin(Math.atan2(z, x) * 40)));
     if (id === ID.roll) return mix(C.pants, BLACK, 0.06);
     if (id === ID.ankle) return C.skin;
     if (id === ID.sockDark) return C.darkSock;
     if (id === ID.foot) return C.pants;
+    if (legs === 'mimetica' && (id === ID.pants || id === ID.pocket)) {
+      let col = camoAt(x * 1.2 + (part === 'shin' ? 3.1 : 0), y * 1.2, z * 1.2);
+      if (id === ID.pocket) col = mix(col, mix(col, BLACK, 0.45), cov(abs(y + 0.105) - 0.002, 0.002));
+      return col;
+    }
     if (id === ID.pocket) return mix(C.pants, BLACK, cov(abs(y + 0.105) - 0.003, 0.0025) * 0.5);
+    if (legs === 'jeans' && id === ID.pants) {
+      // denim: diagonale del tessuto, schiarito davanti, cucitura arancio sul fianco
+      let col = mix(C.pants, mix(C.pants, BLACK, 0.25), 0.5 + 0.5 * sin((x + y + z) * 420));
+      col = mix(col, mix(C.pants, WHITE, 0.32), 0.45 * Math.pow(max(0, -nz), 3) * (part === 'thigh' ? sstep(-0.05, -0.2, y) * (1 - sstep(-0.3, -0.36, y)) : sstep(-0.02, 0.02, y) * 0.6));
+      return mix(col, lin('#c98a3a'), cov(abs(Math.atan2(z, x)) - 0.04, 0.02) * 0.7);
+    }
     if (id === ID.pants) {
       let col = C.pants;
       if (legs === 'completo' && nz < -0.75) col = mix(col, WHITE, 0.12 * cov(abs(x - 0.0) - 0.003, 0.0025));
-      if (legs === 'cargo' && part === 'shin') col = mix(col, C.band, cov(abs(y + 0.115) - 0.013, 0.003));
+      if (legs === 'cargo' && part === 'shin' && sp.band) col = mix(col, C.band, cov(abs(y + 0.115) - 0.013, 0.003));
       if (legs === 'collant') col = mix(col, WHITE, 0.08 * Math.pow(max(0, -nz), 6));
       return mix(col, C.stripe, legs === 'tuta' ? stripeAt(nx, ny, nz, 1.2) : 0);
     }
@@ -768,7 +1016,26 @@ export function charParts(sp) {
     d = U(d, up, 0.003, ID.upper);
     return d;
   }
-  const SHOE = { tn: shoeTN, runner: shoeTN, tela: shoeTela, classica: shoeClassica, tacco: shoeTacco };
+  // anfibio: suola a carro armato, gambale alto con i lacci a scala e il bordo imbottito
+  function shoeBoot(x, sy, z) {
+    const fp = min(seg2(x, z, 0, 0.036, 0, -0.12, 0.05, 0.058), seg2(x, z, 0, -0.12, 0, -0.182, 0.058, 0.044));
+    T.id = ID.outsole;
+    let d = extrude(fp + 0.003, sy, 0.0, 0.03, 0.006);
+    if (sy < 0.012) d += 0.003 * max(0, sin(z * 160));
+    let up = ell(x, sy - 0.05, z + 0.138, 0.05, 0.035, 0.064);
+    up = smin(up, ell(x, sy - 0.066, z + 0.05, 0.054, 0.052, 0.092), 0.03);
+    up = smin(up, cap(x, sy, z, 0, 0.04, 0.012, 0, 0.19, 0.01, 0.052, 0.048), 0.035);
+    up = smax(up, sy - 0.205, 0.008);
+    d = U(d, up, 0.004, ID.upper);
+    d = U(d, torusY(x, sy - 0.198, z - 0.01, 0.046, 0.0095), 0.004, ID.upper);
+    let lc = 1;
+    for (let k = 0; k < 7; k++) {
+      const ly = 0.078 + k * 0.019, lz = k < 2 ? -0.086 + k * 0.02 : -0.04;
+      lc = min(lc, cap(x, sy, z, -0.021, ly, lz, 0.021, ly, lz, 0.0042));
+    }
+    return U(d, lc, 0, ID.lace);
+  }
+  const SHOE = { tn: shoeTN, runner: shoeTN, tela: shoeTela, classica: shoeClassica, tacco: shoeTacco, anfibio: shoeBoot };
   function paintShoe(x, sy, z, nx, ny, nz, id) {
     if (shoeStyle === 'tela') {
       if (id === ID.midsole) return mix(C.mid, C.sole, cov(abs(sy - 0.016) - 0.0026, 0.002));
@@ -782,6 +1049,11 @@ export function charParts(sp) {
       if (id === ID.lace) return mix(C.lace, WHITE, 0.05);
       let col = mix(C.upper, mix(C.upper, WHITE, 0.25), Math.pow(max(0, ny), 8));
       return mix(col, mix(C.upper, BLACK, 0.4), cov(abs(z + 0.118) - 0.0025, 0.002) * (ny > 0.3 ? 1 : 0));
+    }
+    if (shoeStyle === 'anfibio') {
+      if (id === ID.outsole) return C.sole;
+      if (id === ID.lace) return C.lace;
+      return mix(C.upper, mix(C.upper, WHITE, 0.22), Math.pow(max(0, ny), 8) * 0.8 + 0.08 * Math.pow(max(0, -nz), 6));
     }
     if (shoeStyle === 'tacco') {
       if (id === ID.foot) return C.pants;
@@ -830,6 +1102,15 @@ export function charParts(sp) {
       d = smax(d, -(y + 0.232), 0.01);
       d = U(d, rcylY(x, y, z, 0.084, -0.262, -0.226, 0.011), 0.004, ID.roll);
       d = U(d, cap(x, y, z, 0, -0.24, 0.006, 0, -0.35, 0.011, 0.035, 0.037), 0.004, ID.ankle);
+    } else if (legs === 'mimetica') {
+      d = cap(x, y, z, 0, 0.0, 0.004, 0, -0.19, 0, 0.086, 0.074);
+      d += fold(y, -0.17, -0.04, 0.0026, 64) * (z < 0 ? 1 : 0.4) * (0.7 + 0.3 * sin(x * 45));
+      d = smin(d, sqrt((sqrt(x * x + z * z) - 0.064) ** 2 + (y + 0.2) ** 2) - 0.017, 0.016);
+      d = smax(d, -(y + 0.222), 0.01);
+    } else if (legs === 'jeans') {
+      d = cap(x, y, z, 0, 0.0, 0.004, 0, -0.3, 0.004, 0.086, 0.08) + fold(y, -0.33, -0.22, 0.0024, 55) * (z < 0 ? 1 : 0.4);
+      d = smax(d, -(y + 0.352 + 0.03 * sstep(0.03, -0.07, z)), 0.008);
+      d = U(d, cap(x, y, z, 0, -0.3, 0.006, 0, -0.38, 0.01, 0.036, 0.038), 0.004, ID.sockDark);
     } else if (legs === 'completo') {
       d = cap(x, y, z, 0, 0.0, 0.004, 0, -0.3, 0.004, 0.085, 0.078);
       d = smax(d, -(y + 0.34 + 0.035 * sstep(0.03, -0.07, z)), 0.008);
@@ -844,11 +1125,11 @@ export function charParts(sp) {
   }
 
   const bigBack = sp.back === 'cubo' ? 0.48 : sp.back ? 0.33 : 0.24;
-  const wide = top === 'pelliccia' ? 0.32 : 0.27;
+  const wide = coatLike ? 0.32 : 0.27;
   const parts = [
-    ['head', head, paintHead, [-0.185, -0.07, -0.27], [0.185, 0.37, 0.28], 0.0048],
+    ['head', head, paintHead, [-0.19, hs === 'lunghi' ? -0.16 : -0.07, -0.27], [beret ? 0.25 : 0.19, 0.37, 0.28], 0.0048],
     ['torso', torso, paintTorso, [-max(wide, 0.23), -0.46, -0.25], [max(wide, 0.23), 0.78, bigBack], 0.0068],
-    ['armU', armU, paintArm, [-0.11, -0.32, -0.11], [0.11, 0.11, 0.11], 0.0062],
+    ['armU', armU, (x, y, z, a, b, c, id) => paintArm(x, y, z, a, b, c, id, 'U'), [-0.11, -0.32, -0.11], [0.11, 0.11, 0.11], 0.0062],
     ['armF', armF, paintArm, [-0.11, -0.45, -0.12], [0.11, 0.08, 0.11], 0.0052],
     ['shin', shin, (x, y, z, a, b, c, id) => paintLeg(x, y, z, a, b, c, id, 'shin'), [-0.085, -0.44, -0.28], [0.085, 0.09, 0.11], 0.0047],
   ];
@@ -857,7 +1138,7 @@ export function charParts(sp) {
   if (sp.handR === 'pugno') parts.push(['armFR', armFfist, paintArm, [-0.1, -0.45, -0.12], [0.1, 0.08, 0.12], 0.0052]);
   if (sp.handL === 'borsa') parts.push(['armFLsrc', armFbag, paintArm, [-0.11, -0.45, -0.12], [0.11, 0.08, 0.36], 0.0052]);
   // pesi della "pelle" del busto: le cosce seguono il loro osso, l'orlo dei vestiti sfuma verso le gambe
-  const [y0, y1, cc] = top === 'pelliccia' ? [0.1, -0.3, 0.09] : top === 'giacca' ? [0.06, -0.1, 0.05] : [0.04, -0.06, 0.05];
+  const [y0, y1, cc] = coatLike ? [0.1, -0.3, 0.09] : top === 'giacca' ? [0.06, -0.1, 0.05] : [0.04, -0.06, 0.05];
   parts.skin = (x, y, z) => {
     const dr = thighBase(x - HX, y, z), dl = thighBase(-(x + HX), y, z), onLeg = min(dr, dl) < 0.005 && y < 0.0;
     const t = max(sstep(y0, y1, y), onLeg ? sstep(0.0, -0.06, y) : 0);

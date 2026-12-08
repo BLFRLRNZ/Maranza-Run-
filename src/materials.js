@@ -71,7 +71,6 @@ export function initMaterials() {
   const L = (o) => new THREE.MeshLambertMaterial(o);
   MAT.prop = L({ vertexColors: true });
   MAT.char = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 24, specular: 0x2a2a2a });
-  MAT.charCamo = new THREE.MeshPhongMaterial({ vertexColors: true, map: TEX.camoCloth, shininess: 16, specular: 0x1c1c1c });
   MAT.glow = new THREE.MeshBasicMaterial({ vertexColors: true });
   for (const k of Object.keys(FACADE)) {
     const t = facadeTextures(k);
@@ -115,7 +114,7 @@ export function initMaterials() {
   MAT.trail = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
   MAT.skyline = new THREE.MeshBasicMaterial({ map: TEX.skyline, transparent: true, depthWrite: false, fog: false, color: 0x9fb0c4, opacity: 0.75, side: THREE.BackSide });
   // chi fa ombra e chi la riceve: i palazzi fanno ombra sulla strada, i pavimenti la ricevono soltanto
-  for (const k of ['prop', 'char', 'charCamo', 'brick', 'galleria', 'duomo', 'tramSide', 'tramFront', 'metroWall']) if (MAT[k]) flag(MAT[k], true, true, k === 'brick' || k === 'galleria' || k === 'duomo' || k === 'metroWall');
+  for (const k of ['prop', 'char', 'brick', 'galleria', 'duomo', 'tramSide', 'tramFront', 'metroWall']) if (MAT[k]) flag(MAT[k], true, true, k === 'brick' || k === 'galleria' || k === 'duomo' || k === 'metroWall');
   for (const f of [...Object.values(MAT.facade), ...Object.values(MAT.groundFloor)]) flag(f, true, true, true);
   for (const k of ['pave', 'lastre', 'sidewalk', 'terrazzo', 'mosaic', 'dirt', 'water', 'fence', 'rail', 'signs', 'graffiti', 'stationWall']) if (MAT[k]) flag(MAT[k], false, true);
   if (MAT.metroCeil) flag(MAT.metroCeil, true, false, true);
@@ -131,6 +130,6 @@ export function initMaterials() {
       continue;
     }
     if (k === 'facade' || k === 'groundFloor') { for (const f of Object.values(m)) bend(f); continue; }
-    bend(m, k === 'char' || k === 'charCamo' || k === 'coin');
+    bend(m, k === 'char' || k === 'coin');
   }
 }

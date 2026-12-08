@@ -4,7 +4,7 @@ import { MAT } from './materials.js';
 import { SIGN, signUV } from './textures.js';
 import { LANE_W, HW, CURB } from './config.js';
 import { rand, pick, chance, weighted } from './util.js';
-import { makeRig, POOL, poseDance, poseFilm, poseIdle, poseFall, poseAngry, poseKnifeReady, poseLeap, poseStab, poseGuard, poseSalute, poseClap, poseShock, makeKnife, makePigeon, updatePigeon, flyPigeon, makeShadow } from './characters.js';
+import { makeRig, POOL, poseDance, poseFilm, poseIdle, poseFall, poseAngry, poseKnifeReady, poseLeap, poseStab, poseGuard, poseSalute, poseClap, poseShock, makeKnife, makeSelfieStick, makePigeon, updatePigeon, flyPigeon, makeShadow } from './characters.js';
 import { Buckets, METRO_H, stopSign } from './city.js';
 
 // Ostacoli: geometrie modello create una volta e riusate
@@ -179,7 +179,6 @@ const suitcaseParts = () => tpl('suitcase', (B) => {
   p.color(pick(['#1f3b68', '#8c2f2f', '#2d2d2d'])); p.add(PRIM.box, M(0, 0.36, 0, 0, 0, 0, 0.42, 0.62, 0.26));
   p.color('#1a1a1a'); p.add(PRIM.box, M(0, 0.85, 0.08, 0, 0, 0, 0.3, 0.04, 0.03)); for (const x of [-0.14, 0.14]) p.add(PRIM.box, M(x, 0.75, 0.08, 0, 0, 0, 0.02, 0.22, 0.02));
 });
-let STICK_GEO = null;
 // postazione dei soldati: gazebo con telo mimetico, balza con lo stemma, tavolino con radio e thermos,
 // bandierina sull'angolo verso il centro della strada (side: da che parte della via sta il gazebo)
 const presidioParts = (side) => tpl('presidio' + side, (B) => {
@@ -216,15 +215,6 @@ const presidioParts = (side) => tpl('presidio' + side, (B) => {
     p.box(Math.min(a, b), H + 0.78, -L - 0.006, Math.max(a, b), H + 1.06, -L + 0.006, 'pz nz py ny px nx');
   });
 });
-function stickMesh() {
-  if (!STICK_GEO) {
-    const B = new Buckets(); const p = B.get(MAT.prop);
-    p.color('#2a2a2a'); p.add(PRIM.cylLo, M(0, -1.15, -0.02, 0, 0, 0, 0.013, 1.75, 0.013));
-    p.color('#151515'); p.add(PRIM.box, M(0, -2.06, -0.02, 0, 0, 0, 0.085, 0.16, 0.013));
-    STICK_GEO = p.build();
-  }
-  return new THREE.Mesh(STICK_GEO, MAT.prop);
-}
 
 // ---------- Costruttori ----------
 const SCOOTER_COLS = ['#19b3a6', '#f26b1d', '#7b5cff', '#e23b4a'];
@@ -338,9 +328,9 @@ export function tramFromTunnel(ob, sT0) {
 }
 export function mkTiktoker(s, lane, dir) {
   const ob = base('tiktok', s, { soft: true, lane, photo: true });
-  const r = makeRig(pick(POOL.tiktok));
+  const sp = pick(POOL.tiktok), r = makeRig(sp);
   r.root.rotation.y = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
-  r.elR.add(stickMesh());
+  const st = makeSelfieStick(dir > 0 ? 1 : -1, sp.phone); st.position.y = r.fistDY || 0; r.elR.add(st);
   r.root.add(makeShadow(0.9));
   ob.rigs = [r];
   ob.mesh = new THREE.Group(); ob.mesh.add(r.root); ob.mesh.position.set(LX(lane), 0, -s);
@@ -353,8 +343,9 @@ export function mkBalletto(s) {
   const ob = base('balletto', s, { soft: true, phase: rand(0, 2.8), xG: -1.15 });
   ob.mesh = new THREE.Group(); ob.rigs = [];
   const grp = new THREE.Group(); ob.mesh.add(grp); ob.grp = grp;
+  const crew = [...POOL.tiktok].sort(() => Math.random() - 0.5);
   [-1.55, 0, 1.55].forEach((dx, i) => {
-    const r = makeRig(pick(POOL.tiktok)); r.root.rotation.y = Math.PI; r.root.position.x = dx; r.style = i % 3;
+    const r = makeRig(crew[i % crew.length]); r.root.rotation.y = Math.PI; r.root.position.x = dx; r.style = i % 3;
     r.root.add(makeShadow(0.9)); grp.add(r.root); ob.rigs.push(r);
   });
   const tp = inst(tripodParts()); const side = chance(0.5) ? 1 : -1;

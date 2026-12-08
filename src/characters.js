@@ -1,245 +1,11 @@
 import * as THREE from 'three';
-import { GeoBuilder, M, PRIM, capsule, capsuleMid, capsuleLo, limb, lathe, headGeo, faceZ } from './geo.js';
+import { GeoBuilder, M, PRIM, capsule } from './geo.js';
 import { MAT } from './materials.js';
-import { pick, randInt, chance } from './util.js';
 import { makeToonRig } from './toon/toon.js';
 
-// Personaggi costruiti con forme semplici e colori per vertice
-const SKIN = ['#f3cfae', '#e5b083', '#c98c5a', '#9a6238', '#6e4226', '#f6dcc4', '#a8714a'];
-const GEO = new Map();
+// Tutti i personaggi sono scolpiti (src/toon); qui restano pose, animazioni, piccioni e oggetti in mano
 let SHADOW_GEO = null;
-
-function part(fn, fix = null) { const g = new GeoBuilder({ colors: true }); g.uvFix = fix; fn(g); return g.build(); }
-// mimetica dei soldati: la stoffa usa la texture mimetica (MAT.charCamo); tutto il resto punta all'angolo bianco
-// della texture, così pelle, anfibi e basco tengono i loro colori. Le UV della stoffa stanno sotto quell'angolo.
-const CAMO_WHITE = [0.06, 0.95];
-const CLOTH = new Map();
-function clothGeo(geo) {
-  let c = CLOTH.get(geo);
-  if (!c) { c = geo.clone(); const uv = c.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * 0.8); CLOTH.set(geo, c); }
-  return c;
-}
-
-const _uq = new THREE.Quaternion(), _uy = new THREE.Vector3(0, 1, 0), _ud = new THREE.Vector3();
-// bastoncino morbido tra due punti (cuciture, cinghie, righe della tuta)
-function rod(g, a, b, r, sx = 1, sz = 1) {
-  _ud.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-  const len = _ud.length(); _ud.normalize();
-  _uq.setFromUnitVectors(_uy, _ud);
-  const m = new THREE.Matrix4().compose(new THREE.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), _uq, new THREE.Vector3(sx, 1, sz));
-  g.add(capsuleLo(r, Math.max(0.002, Math.round(len * 1000) / 1000)), m);
-}
-// profilo del busto: [raggio, y]
-const TORSO = [[0, 0.02], [0.13, 0.04], [0.15, 0.1], [0.152, 0.2], [0.168, 0.3], [0.182, 0.4], [0.186, 0.46], [0.172, 0.52], [0.14, 0.575], [0.095, 0.605], [0.055, 0.622], [0, 0.628]];
-function torsoR(y) {
-  for (let i = 1; i < TORSO.length; i++) {
-    const [r0, y0] = TORSO[i - 1], [r1, y1] = TORSO[i];
-    if (y <= y1) { const t = (y - y0) / Math.max(1e-6, y1 - y0); return r0 + (r1 - r0) * Math.max(0, Math.min(1, t)); }
-  }
-  return 0;
-}
-const SX = 1.18, SZ = 0.74;
-function buildGeos(sp) {
-  const camo = !!sp.camo, fix = camo ? CAMO_WHITE : null;
-  // stoffa: con la mimetica usa le UV vere (schiacciate sotto l'angolo bianco), altrimenti come sempre
-  const C = (g, geo, m) => { if (!camo) { g.add(geo, m); return; } g.uvFix = null; g.add(clothGeo(geo), m); g.uvFix = fix; };
-  const skin = SKIN[sp.skin ?? 0];
-  const top = sp.top, sleeve = sp.sleeve ?? top, pants = sp.pants;
-  const bulk = sp.coat ? 1.22 : 1;
-  const zF = (y, k = 0.006) => SZ * bulk * torsoR(y) + k;
-  const xS = (y, k = 0.006) => SX * bulk * torsoR(y) + k;
-  // punto sulla superficie del busto (davanti o dietro) a una data x
-  const onFront = (x, y, back = false) => { const xs = xS(y, 0), t = Math.min(0.97, Math.abs(x) / Math.max(0.01, xs)); const z = zF(y, 0) * Math.sqrt(1 - t * t) + 0.012; return [x, y, back ? z : -z]; };
-  const G = {};
-  G.torso = part((g) => {
-    g.color(top);
-    C(g, lathe(TORSO, 20), M(0, 0, 0, 0, 0, 0, SX * bulk, 1, SZ * bulk));
-    if (sp.coat) g.add(lathe([[0, -0.36], [0.235, -0.35], [0.215, -0.2], [0.2, -0.05], [0.19, 0.1], [0, 0.12]], 26), M(0, 0, 0, 0, 0, 0, 1.15, 1, 0.92));
-    g.color(pants);
-    C(g, lathe([[0, -0.11], [0.12, -0.105], [0.172, -0.06], [0.186, 0.01], [0.172, 0.09], [0, 0.1]], 20), M(0, 0, 0, 0, 0, 0, 1.07, 1, 0.8));
-    g.color(skin); g.add(PRIM.cyl, M(0, 0.64, 0.005, 0, 0, 0, 0.052, 0.12, 0.05));
-    if (sp.zip) { g.color(sp.zip); const ys = [0.06, 0.16, 0.26, 0.36, 0.46, 0.55]; for (let i = 1; i < ys.length; i++) rod(g, onFront(0, ys[i - 1]), onFront(0, ys[i]), 0.006, 1, 0.6); }
-    if (sp.stripeTop) {
-      g.color(sp.stripeTop);
-      const ys = [0.08, 0.2, 0.32, 0.44, 0.53];
-      for (const sx of [-1, 1]) for (let i = 1; i < ys.length; i++) rod(g, [sx * xS(ys[i - 1], 0.004), ys[i - 1], 0], [sx * xS(ys[i], 0.004), ys[i], 0], 0.01, 0.5, 2.2);
-    }
-    if (sp.vest) {
-      g.color(sp.vest);
-      for (const yy of [0.22, 0.36]) g.add(PRIM.torus, M(0, yy, 0, Math.PI / 2, 0, 0, xS(yy, 0.004), zF(yy, 0.004), 0.16));
-    }
-    if (sp.shirt) { g.color(sp.shirt); g.add(PRIM.sph, M(0, 0.5, -zF(0.5, -0.004), 0.3, 0, 0, 0.055, 0.075, 0.012)); }
-    if (sp.tie) { g.color(sp.tie); rod(g, onFront(0, 0.55), onFront(0, 0.42), 0.016, 1, 0.45); rod(g, onFront(0, 0.42), onFront(0, 0.27), 0.022, 1, 0.4); }
-    if (sp.borsello) {
-      g.color(sp.borsello);
-      const pts = [[0.15, 0.56], [0.08, 0.45], [0, 0.35], [-0.07, 0.25], [-0.12, 0.16]].map(([x, y]) => onFront(x, y));
-      for (let i = 1; i < pts.length; i++) rod(g, pts[i - 1], pts[i], 0.012, 1.6, 0.6);
-      const bk = [[0.15, 0.56], [0.06, 0.42], [-0.05, 0.28], [-0.13, 0.18]].map(([x, y]) => onFront(x, y, true));
-      for (let i = 1; i < bk.length; i++) rod(g, bk[i - 1], bk[i], 0.012, 1.6, 0.6);
-      const bp = onFront(-0.12, 0.12);
-      g.add(PRIM.rbox, M(bp[0], bp[1], bp[2] - 0.025, 0, 0.15, 0, 0.18, 0.13, 0.065));
-      g.color('#c4c4c4'); rod(g, [bp[0] - 0.06, bp[1] + 0.03, bp[2] - 0.06], [bp[0] + 0.06, bp[1] + 0.03, bp[2] - 0.055], 0.004);
-    }
-    if (sp.chain) { g.color('#f0c23a'); g.add(PRIM.torus, M(0, 0.6, 0.0, 1.15, 0, 0, 0.13, 0.13, 0.11)); }
-    if (sp.backpack === 'cube') {
-      g.color(sp.bpColor); g.add(PRIM.rbox, M(0, 0.37, 0.29, 0, 0, 0, 0.44, 0.44, 0.38));
-      g.color('#262626'); for (const sx of [-1, 1]) { rod(g, [sx * 0.1, 0.25, -zF(0.25)], [sx * 0.1, 0.55, -zF(0.55)], 0.016, 1.5, 0.6); rod(g, [sx * 0.1, 0.55, -zF(0.55)], [sx * 0.1, 0.6, 0.1], 0.016, 1.5, 0.6); }
-    }
-    if (sp.backpack === 'bag') {
-      g.color(sp.bpColor); g.add(capsule(0.13, 0.16), M(0, 0.32, 0.17, 0, 0, 0, 1.15, 1, 0.75));
-      g.color('#262626'); for (const sx of [-1, 1]) { rod(g, [sx * 0.1, 0.22, -zF(0.22)], [sx * 0.1, 0.55, -zF(0.55)], 0.014, 1.5, 0.6); rod(g, [sx * 0.1, 0.55, -zF(0.55)], [sx * 0.1, 0.6, 0.08], 0.014, 1.5, 0.6); }
-    }
-    if (sp.pearls) {
-      g.color('#f6f2ea');
-      for (let k = 0; k < 13; k++) { const a = -1.3 + k * 0.217; g.add(PRIM.sphLo, M(Math.sin(a) * 0.1, 0.545 - (1.3 - Math.abs(a)) * 0.03, -Math.cos(a) * 0.082, 0, 0, 0, 0.017)); }
-    }
-    if (sp.hood) { g.color(top); g.add(PRIM.sph, M(0, 0.56, 0.095, 0.3, 0, 0, 0.16, 0.075, 0.1)); }
-    if (sp.pockets) {
-      g.color(sp.pocket ?? top);
-      for (const sx of [-1, 1]) { const q = onFront(sx * 0.075, 0.42); g.add(PRIM.rbox, M(q[0], q[1], q[2] + 0.004, 0, 0, 0, 0.075, 0.075, 0.022)); g.add(PRIM.rbox, M(q[0], q[1] + 0.035, q[2] - 0.006, 0, 0, 0, 0.08, 0.022, 0.024)); }
-    }
-    if (sp.belt) {
-      g.color(sp.belt); g.add(PRIM.torus, M(0, 0.072, 0, Math.PI / 2, 0, 0, 0.192, 0.146, 0.3));
-      g.color('#b9a35a'); g.add(PRIM.rbox, M(0, 0.072, -0.152, 0, 0, 0, 0.055, 0.04, 0.014));
-    }
-  }, fix);
-  G.head = part((g) => {
-    g.color(skin);
-    g.add(headGeo());
-    g.add(PRIM.sphLo, M(0, -0.03, faceZ(0, -0.03) + 0.005, 0.2, 0, 0, 0.019, 0.019, 0.018));
-    for (const sx of [-1, 1]) g.add(PRIM.sphXs, M(sx * 0.117, -0.008, 0.008, 0, 0, 0, 0.018, 0.034, 0.026));
-    // occhi grandi da cartone
-    g.color('#ffffff'); for (const sx of [-1, 1]) g.add(PRIM.sph, M(sx * 0.044, 0.014, -0.1, 0, sx * 0.3, 0, 0.031, 0.036, 0.02));
-    g.color('#2a1a10'); for (const sx of [-1, 1]) g.add(PRIM.sphXs, M(sx * 0.042, 0.008, -0.116, 0, sx * 0.3, 0, 0.018, 0.022, 0.008));
-    g.color('#ffffff'); for (const sx of [-1, 1]) g.add(PRIM.sphXs, M(sx * 0.042 + 0.007, 0.016, -0.1225, 0, 0, 0, 0.0055));
-    g.color(sp.brows ? '#17110c' : (sp.hair ?? '#2a1c12'));
-    for (const sx of [-1, 1]) {
-      const B = (x, y) => [sx * x, y, faceZ(x, y) - 0.002];
-      if (sp.brows) { rod(g, B(0.019, 0.045), B(0.045, 0.054), 0.0085, 1, 0.6); rod(g, B(0.045, 0.054), B(0.068, 0.061), 0.0085, 1, 0.6); }
-      else { rod(g, B(0.022, 0.053), B(0.046, 0.059), 0.0065, 1, 0.6); rod(g, B(0.046, 0.059), B(0.068, 0.054), 0.0065, 1, 0.6); }
-    }
-    g.color('#6b2a22');
-    const mouth = sp.brows ? [[-0.024, -0.081], [0, -0.082], [0.02, -0.078], [0.031, -0.071]] : [[-0.027, -0.071], [-0.014, -0.08], [0, -0.083], [0.014, -0.08], [0.027, -0.071]];
-    const Mp = ([x, y]) => [x, y, faceZ(x, y) + 0.0025];
-    for (let i = 1; i < mouth.length; i++) rod(g, Mp(mouth[i - 1]), Mp(mouth[i]), 0.0055, 1, 0.7);
-    const hs = sp.hairStyle ?? 'short';
-    g.color(sp.hair ?? '#2a1c12');
-    if (hs !== 'none') {
-      if (hs === 'fade') g.add(PRIM.cap, M(0, 0.014, 0.006, 0.5, 0, 0, 0.124, 0.138, 0.131));
-      else if (hs === 'ricci') {
-        // lati e nuca rasati (velo scuro aderente) con la riga fatta col rasoio
-        g.color(sp.fade ?? '#3b2c22'); g.add(PRIM.cap, M(0, 0.014, 0.006, 0.5, 0, 0, 0.1255, 0.139, 0.132));
-        g.color(skin); for (const sx of [-1, 1]) rod(g, [sx * 0.125, 0.03, 0.014], [sx * 0.117, 0.047, 0.068], 0.0042);
-        // sopra: un ciuffo di riccioli
-        g.color(sp.hair ?? '#17100b'); g.add(PRIM.sph, M(0, 0.088, -0.004, 0, 0, 0, 0.1, 0.062, 0.106));
-        const N = 26;
-        for (let i = 0; i < N; i++) {
-          const th = Math.acos(1 - ((i + 0.5) / N) * (1 - Math.cos(0.95))), ph = i * 2.39996;
-          const dx = Math.sin(th) * Math.cos(ph), dy = Math.cos(th), dz = Math.sin(th) * Math.sin(ph);
-          const r = 0.03 + 0.012 * (((i * 7919) % 10) / 10);
-          g.color(i % 3 ? (sp.hair ?? '#17100b') : '#2a1c13');
-          g.add(PRIM.sphLo, M(dx * 0.112, 0.017 + dy * 0.138, dz * 0.118 - 0.006, 0, ph, 0, r, r * 0.9, r * 1.05));
-        }
-        // qualche riccio che cade sulla fronte
-        g.color(sp.hair ?? '#17100b');
-        for (const [x, y] of [[-0.034, 0.083], [0.008, 0.09], [0.046, 0.079]]) g.add(PRIM.sphLo, M(x, y, faceZ(x, y) - 0.006, 0, 0, 0, 0.027));
-      }
-      else if (hs === 'puff') { g.add(PRIM.cap, M(0, 0.012, 0.006, 0.42, 0, 0, 0.127, 0.142, 0.133)); g.add(PRIM.sph, M(0, 0.075, 0.02, 0, 0, 0, 0.16, 0.12, 0.155)); }
-      else {
-        g.add(PRIM.cap, M(0, 0.012, 0.006, 0.42, 0, 0, 0.127, 0.142, 0.133));
-        g.add(PRIM.sph, M(0.02, 0.098, -0.066, 0.35, 0, -0.2, 0.095, 0.036, 0.055));
-      }
-      if (hs === 'bun') g.add(PRIM.sph, M(0, 0.158, 0.035, 0, 0, 0, 0.074));
-      if (hs === 'long') g.add(capsule(0.095, 0.17), M(0, -0.09, 0.065, 0, 0, 0, 1.25, 1, 0.55));
-      if (hs === 'slick') g.add(PRIM.sph, M(0, 0.105, -0.04, 0.1, 0, 0, 0.105, 0.05, 0.09));
-    }
-    if (sp.cap) {
-      g.color(sp.cap); g.add(PRIM.cap, M(0, 0.05, 0.004, 0.3, 0, 0, 0.133, 0.13, 0.138));
-      const back = sp.capBack ? Math.PI : 0;
-      const vz = sp.capBack ? 0.098 : -0.098;
-      g.add(PRIM.halfDisc, M(0, 0.077, vz, sp.capBack ? -0.06 : 0.06, back, 0, 0.114, 0.013, 0.118));
-      g.add(PRIM.sphXs, M(0, 0.175, 0.042, 0, 0, 0, 0.014));
-    }
-    if (sp.beret) {
-      g.color(sp.beret);
-      g.add(PRIM.sph, M(0.02, 0.122, 0.012, -0.08, 0, -0.26, 0.138, 0.052, 0.136));
-      g.add(PRIM.torus, M(0, 0.08, 0.004, Math.PI / 2, 0, 0, 0.104, 0.108, 0.16));
-      g.color('#d9b54b'); g.add(PRIM.sphLo, M(-0.056, 0.098, -0.112, 0.25, -0.45, 0, 0.022, 0.026, 0.008));
-    }
-    if (sp.glasses === 'sun') {
-      g.color('#0f0f10');
-      for (const sx of [-1, 1]) g.add(PRIM.sphLo, M(sx * 0.045, 0.014, -0.122, 0, sx * 0.3, 0, 0.038, 0.03, 0.012));
-      rod(g, [-0.012, 0.024, -0.127], [0.012, 0.024, -0.127], 0.0045);
-    }
-    if (sp.glasses === 'thin') {
-      g.color('#1a1a1a');
-      for (const sx of [-1, 1]) g.add(PRIM.ring, M(sx * 0.044, 0.012, -0.123, 0, sx * 0.3, 0, 0.038, 0.042, 0.25));
-      rod(g, [-0.008, 0.016, -0.126], [0.008, 0.016, -0.126], 0.0035);
-    }
-  }, fix);
-  // proporzioni da cartone: testa grande
-  G.head.scale(1.35, 1.35, 1.35).translate(0, 0.038, 0);
-  const armU = (side) => part((g) => {
-    g.color(sleeve);
-    C(g, PRIM.sphLo, M(0, -0.012, 0, 0, 0, 0, 0.068 * bulk, 0.07, 0.066 * bulk));
-    C(g, limb(0.062 * bulk, 0.05 * bulk, 0.27, 0.12));
-    if (sp.stripeTop) { g.color(sp.stripeTop); rod(g, [side * 0.066 * bulk, -0.01, 0], [side * 0.054 * bulk, -0.27, 0], 0.009, 0.5, 2.2); }
-  }, fix);
-  const armF = (side) => part((g) => {
-    g.color(sp.sleeve2 ?? sleeve);
-    C(g, limb(0.051 * bulk, 0.04 * bulk, 0.25, 0.12));
-    if (sp.stripeTop) { g.color(sp.stripeTop); rod(g, [side * 0.052 * bulk, -0.01, 0], [side * 0.042 * bulk, -0.24, 0], 0.008, 0.5, 2.2); }
-    g.color(skin);
-    g.add(PRIM.sphLo, M(0, -0.302, -0.004, 0, 0, 0, 0.05, 0.064, 0.037));
-    g.add(PRIM.sphXs, M(-side * 0.04, -0.285, -0.026, 0, 0, side * 0.5, 0.018, 0.032, 0.018));
-    if (side > 0 && sp.phone) { g.color('#141414'); g.add(PRIM.rbox, M(0, -0.31, -0.05, 0, 0, 0, 0.075, 0.15, 0.012)); }
-    if (side > 0 && sp.briefcase) {
-      g.color(sp.briefcase); g.add(PRIM.rbox, M(0, -0.48, 0, 0, 0, 0, 0.1, 0.3, 0.42));
-      g.color('#d8b25a'); g.add(PRIM.torus, M(0, -0.32, 0, 0, Math.PI / 2, 0, 0.05, 0.035, 0.12));
-    }
-    if (side < 0 && sp.handbag) {
-      g.color(sp.handbag); g.add(PRIM.rbox, M(0, -0.15, 0.02, 0, 0, 0, 0.1, 0.18, 0.26));
-      g.color('#d8b25a'); g.add(PRIM.torus, M(0, -0.04, 0.02, 0, Math.PI / 2, 0, 0.07, 0.05, 0.12));
-    }
-  }, fix);
-  const thigh = (side) => part((g) => {
-    const t = sp.coat ? 0.88 : 1;
-    g.color(pants); C(g, limb(0.092 * t, 0.068 * t, 0.42, 0.1));
-    if (sp.stripePants) { g.color(sp.stripePants); rod(g, [side * 0.094 * t, -0.02, 0], [side * 0.072 * t, -0.42, 0], 0.009, 0.5, 2.2); }
-  }, fix);
-  const shin = (side) => part((g) => {
-    const t = sp.thinLegs ? 0.75 : 1;
-    g.color(sp.legs ?? pants); C(g, limb(0.068 * t, 0.048 * t, 0.37, 0.2));
-    if (sp.boots) { g.color(sp.shoes); g.add(PRIM.cylLo, M(0, -0.33, -0.005, 0, 0, 0, 0.058, 0.13, 0.06)); g.add(PRIM.torus, M(0, -0.268, -0.005, Math.PI / 2, 0, 0, 0.058, 0.06, 0.12)); }
-    if (sp.stripePants) { g.color(sp.stripePants); rod(g, [side * 0.072 * t, -0.01, 0], [side * 0.052 * t, -0.36, 0], 0.008, 0.5, 2.2); }
-    if (sp.heels) {
-      g.color(sp.shoes);
-      g.add(PRIM.sph, M(0, -0.445, -0.05, 0.28, 0, 0, 0.044, 0.04, 0.105));
-      g.add(PRIM.cylLo, M(0, -0.462, 0.045, 0, 0, 0, 0.012, 0.075, 0.012));
-    } else {
-      const ch = !!sp.chunky, w = ch ? 0.08 : 0.07;
-      g.color(sp.shoes ?? '#eee');
-      g.add(PRIM.sph, M(0, -0.43, -0.048, 0, 0, 0, w, 0.058, 0.152));
-      g.add(PRIM.sphLo, M(0, -0.4, 0.03, 0, 0, 0, w * 0.92, 0.055, 0.08));
-      g.add(PRIM.sphLo, M(0, -0.392, -0.02, 0, 0, 0, w * 0.7, 0.04, 0.07));
-      g.color(sp.sole ?? '#222');
-      // suola a "pillola": arrotondata in punta e sul tallone, come l'impronta della scarpa
-      g.add(capsuleMid(w + 0.003, 0.17), M(0, -0.48, -0.05, Math.PI / 2, 0, 0, 1, 1, ch ? 0.33 : 0.27));
-      if (sp.shoeAccent) {
-        g.color(sp.shoeAccent);
-        for (const k of [0, 1]) {
-          const y = -0.44 + k * 0.024;
-          rod(g, [side * (w - 0.004), y, 0.07], [side * (w + 0.001), y - 0.004, -0.02], 0.0065);
-          rod(g, [side * (w + 0.001), y - 0.004, -0.02], [side * (w - 0.01), y + 0.002, -0.11], 0.0065);
-        }
-        g.add(PRIM.sphXs, M(0, -0.405, 0.104, 0, 0, 0, 0.04, 0.024, 0.014));
-      }
-    }
-  }, fix);
-  G.armUL = armU(-1); G.armUR = armU(1); G.armFL = armF(-1); G.armFR = armF(1);
-  G.thighL = thigh(-1); G.thighR = thigh(1); G.shinL = shin(-1); G.shinR = shin(1);
-  return G;
-}
+function part(fn) { const g = new GeoBuilder({ colors: true }); fn(g); return g.build(); }
 
 export function makeShadow(size = 0.95) {
   if (!SHADOW_GEO) SHADOW_GEO = new THREE.PlaneGeometry(1, 1);
@@ -251,28 +17,7 @@ export function makeShadow(size = 0.95) {
 }
 
 export function makeRig(sp) {
-  // i protagonisti e i maranza sono scolpiti (src/toon): stesso scheletro, nuove mesh
-  if (sp.toon) return makeToonRig(sp);
-  const key = JSON.stringify(sp);
-  let G = GEO.get(key);
-  if (!G) { G = buildGeos(sp); GEO.set(key, G); }
-  const mat = sp.camo ? MAT.charCamo : MAT.char;
-  const mk = (geo) => new THREE.Mesh(geo, mat);
-  const root = new THREE.Group();
-  const body = new THREE.Group(); root.add(body);
-  const hips = new THREE.Group(); hips.position.y = 0.92; body.add(hips);
-  const torso = new THREE.Group(); hips.add(torso); torso.add(mk(G.torso));
-  const head = new THREE.Group(); head.position.y = 0.76; torso.add(head); head.add(mk(G.head));
-  const sw = sp.coat ? 0.25 : 0.215;
-  const shL = new THREE.Group(); shL.position.set(-sw, 0.5, 0); torso.add(shL); shL.add(mk(G.armUL));
-  const elL = new THREE.Group(); elL.position.y = -0.27; shL.add(elL); elL.add(mk(G.armFL));
-  const shR = new THREE.Group(); shR.position.set(sw, 0.5, 0); torso.add(shR); shR.add(mk(G.armUR));
-  const elR = new THREE.Group(); elR.position.y = -0.27; shR.add(elR); elR.add(mk(G.armFR));
-  const hipL = new THREE.Group(); hipL.position.set(-0.095, 0, 0); hips.add(hipL); hipL.add(mk(G.thighL));
-  const knL = new THREE.Group(); knL.position.y = -0.42; hipL.add(knL); knL.add(mk(G.shinL));
-  const hipR = new THREE.Group(); hipR.position.set(0.095, 0, 0); hips.add(hipR); hipR.add(mk(G.thighR));
-  const knR = new THREE.Group(); knR.position.y = -0.42; hipR.add(knR); knR.add(mk(G.shinR));
-  return { root, body, hips, torso, head, shL, shR, elL, elR, hipL, hipR, knL, knR, spec: sp, ph: Math.random() * 6 };
+  return makeToonRig(sp);
 }
 
 const JOINTS = ['torso', 'head', 'shL', 'shR', 'elL', 'elR', 'hipL', 'hipR', 'knL', 'knR'];
@@ -461,36 +206,16 @@ export const HEROES = [
     spec: { toon: 'sciura', skin: 5, hair: '#e6cf92', hairStyle: 'bun', top: '#7b5a3d', coat: true, pants: '#7b5a3d', legs: '#1b1b1b', thinLegs: true, heels: true, shoes: '#141414', pearls: true, glasses: 'sun', handbag: '#8e1f2d' } },
 ];
 
-function newTiktoker() {
-  const top = pick(['#ff5fa2', '#ffd23f', '#b28dff', '#5fe0c3', '#ff8a3d', '#ffffff']);
-  return {
-    skin: randInt(0, 5), hair: pick(['#f2b8d4', '#18120d', '#e6cf92', '#7b3fa0', '#c2462f']), hairStyle: pick(['long', 'bun', 'puff', 'short']),
-    top, pants: pick(['#2a2f45', '#e9e4f2', '#151515', '#7aa3d6']), shoes: '#ffffff', sole: '#ffffff', phone: true,
-  };
-}
-function newTraveller() {
-  return {
-    skin: randInt(0, 5), hair: pick(['#18120d', '#5b3a22', '#e6cf92', '#9a9a9a']), hairStyle: pick(['short', 'long', 'bun']),
-    top: pick(['#c8b48a', '#5d6670', '#8a3b3b', '#2f4f6f']), pants: pick(['#2a2f45', '#3a3a3a', '#6b5a48']), shoes: '#3a2a20', sole: '#1a1a1a',
-    coat: chance(0.4), glasses: chance(0.3) ? 'thin' : null,
-  };
-}
-// soldati della postazione: mimetica, basco, anfibi, cinturone
-function newSoldier(i) {
-  return {
-    skin: [1, 4, 0][i % 3], hair: '#17110c', hairStyle: 'fade', top: '#ffffff', pants: '#ffffff', pocket: '#5c673b',
-    shoes: '#1d1b18', sole: '#0e0e0e', boots: true, camo: true, beret: '#161616', belt: '#2f2c23', pockets: true, brows: i === 1,
-  };
-}
 // gruppi limitati di varianti per non creare geometrie all'infinito
 export const POOL = { crew: [], lama: [], tiktok: [], travel: [], soldier: [] };
 export function initPools() {
   // i tre maranza della scenetta che poi ti inseguono (il primo è quello con le TN nuove) e quelli col coltello
   POOL.crew = [{ toon: 'capo' }, { toon: 'dj' }, { toon: 'riccio', voice: 'zebbi' }];
   POOL.lama = [{ toon: 'lama1' }, { toon: 'lama2' }];
-  for (let i = 0; i < 3; i++) POOL.soldier.push(newSoldier(i));
-  for (let i = 0; i < 8; i++) POOL.tiktok.push(newTiktoker());
-  for (let i = 0; i < 5; i++) POOL.travel.push(newTraveller());
+  // tiktoker (phone: colore della cover del telefono in cima all'asta), passanti col trolley, soldati della postazione
+  POOL.tiktok = [{ toon: 'tiktok1', phone: '#b28dff' }, { toon: 'tiktok2', phone: '#ff3b30' }, { toon: 'tiktok3', phone: '#5fe0c3' }, { toon: 'tiktok4', phone: '#ff8a3d' }];
+  POOL.travel = [{ toon: 'passante1' }, { toon: 'passante2' }, { toon: 'passante3' }];
+  POOL.soldier = [{ toon: 'soldato1' }, { toon: 'soldato2' }, { toon: 'soldato3' }];
 }
 
 // --------- Piccioni ---------
@@ -661,6 +386,26 @@ export function poseStab(r, t) {
   r.torso.rotation.set(-0.3 - 0.15 * e, -0.3 + 0.35 * e, 0); r.head.rotation.set(0.22, 0.2 - 0.3 * e, 0);
   r.shR.rotation.set(2.6 - 1.4 * e, 0, 0.2 - 0.1 * e); r.elR.rotation.set(0.8 - 0.6 * e, 0, 0);
   r.shL.rotation.set(-0.4, 0, -0.5); r.elL.rotation.set(1.2, 0, 0);
+}
+// asta per i selfie dei tiktoker, tenuta nel pugno destro: in cima il telefono in verticale,
+// con le fotocamere e la luce rossa verso chi arriva (dir: da che parte guarda il tiktoker)
+const STICKS = new Map();
+export function makeSelfieStick(dir = 1, color = '#b28dff') {
+  const key = dir + color;
+  let geo = STICKS.get(key);
+  if (!geo) {
+    geo = part((g) => {
+      g.color('#1e1e20'); g.add(PRIM.cylLo, M(0, -0.31, -0.004, 0, 0, 0, 0.017, 0.11, 0.017));
+      g.color('#4a4c52'); g.add(PRIM.cylLo, M(0, -1.15, -0.004, 0, 0, 0, 0.0085, 1.6, 0.0085));
+      g.color('#1e1e20'); g.add(PRIM.rbox, M(0, -1.962, -0.004, 0, 0, 0, 0.032, 0.05, 0.055));
+      g.color(color); g.add(PRIM.rbox, M(0, -2.04, -0.004, 0, 0, 0, 0.02, 0.1, 0.2));
+      g.color('#111114'); g.add(PRIM.rbox, M(dir * 0.0105, -2.012, -0.06, 0, 0, 0, 0.007, 0.042, 0.06));
+      g.color('#ff3b30'); g.add(PRIM.sphXs, M(dir * 0.013, -2.065, -0.075, 0, 0, 0, 0.0065));
+      g.color('#8fdcff'); g.add(PRIM.box, M(-dir * 0.0102, -2.04, -0.004, 0, 0, 0, 0.002, 0.088, 0.184));
+    });
+    STICKS.set(key, geo);
+  }
+  return new THREE.Mesh(geo, MAT.char);
 }
 export function makePhone() {
   if (!PHONE) PHONE = part((g) => { g.color('#141414'); g.add(PRIM.rbox, M(0, -0.31, -0.045, 0, 0, 0, 0.075, 0.15, 0.012)); g.color('#7fd3ff'); g.add(PRIM.rbox, M(0, -0.31, -0.0525, 0, 0, 0, 0.062, 0.13, 0.004)); });
