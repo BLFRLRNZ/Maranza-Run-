@@ -21,7 +21,8 @@ In piazza del Duomo pesti per sbaglio le TN nuove a un maranza: lui e i suoi ami
 - Occhio alle edicole: dietro può nascondersi un maranza col coltello che salta nella tua corsia. La corsia dalla parte opposta all'edicola è sempre libera; il panettone e il monopattino lo buttano giù.
 - Sulle corsie laterali ogni tanto c'è una postazione dei soldati: un gazebo mimetico con lo stemma e due soldati che applaudono e salutano, convinti che tu e i maranza stiate facendo jogging. Se ci sbatti contro inciampi.
 - Bonus: monopattino (turbo, salta gli ostacoli e gira da solo), panettone (scudo), abbonamento (calamita per le monete).
-- Con le monete si sbloccano il Rider, lo Studente, il Bauscia e la Sciura. Ci sono missioni e record.
+- Con le monete, nel Negozio, si sbloccano lo Studente (2500), il Bauscia (7500) e la Sciura (15.000) e si potenziano i bonus: cinque livelli per turbo, panettone, calamita e virale, ognuno li fa durare di più (da 300 a 6000 monete a livello). Ci sono missioni e record.
+- Le buche e le conche vanno saltate: se ci entri non ne esci più in avanti. Se salti appena in ritardo hai ancora un istante per saltare, e se atterri proprio sul bordo ti aggrappi ma inciampi.
 
 ## Le zone di Milano
 

@@ -67,7 +67,7 @@ export class Player {
   reset(seg) {
     this.seg = seg; this.s = 0; this.x = 0; this.y = 0; this.vy = 0; this.lane = 0; this.prevLane = 0;
     this.speed = SPEED_START; this.slowT = 0; this.dist = 0;
-    this.slide = 0; this.air = false; this.falling = false; this.slideQueued = false; this.pendingTurn = null;
+    this.slide = 0; this.air = false; this.falling = false; this.fallGap = null; this.fallT = 0; this.fallAir = false; this.slideQueued = false; this.pendingTurn = null;
     this.yaw = yawOf(seg.dir); this.alive = true; this.dead = null; this.deadT = 0;
     this.stumbleT = 0; this.threat = 0;
     this.turbo = 0; this.shieldT = 0; this.magnet = 0; this.grace = 0;
@@ -93,6 +93,10 @@ export class Player {
       if (nl !== this.lane) { this.prevLane = this.lane; this.lane = nl; game.ev('lane'); }
     } else if (a === 'up') {
       if (!this.air && !this.falling) { this.vy = JUMP_V; this.air = true; this.slide = 0; game.ev('jump'); }
+      // salto "in extremis": appena messo il piede nella buca si può ancora saltare, per un istante
+      else if (this.falling && !this.fallAir && this.fallT < 0.12 && this.y > -0.3) {
+        this.falling = false; this.fallGap = null; this.vy = JUMP_V; this.air = true; this.slide = 0; game.ev('jump');
+      }
     } else if (a === 'down') {
       if (this.air) { this.vy = Math.min(this.vy, -17); this.slideQueued = true; }
       else if (!this.falling) { this.slide = SLIDE_TIME; game.ev('slide'); }
@@ -116,14 +120,31 @@ export class Player {
     this.x = damp(this.x, this.lane * LANE_W, 13, dt);
     if (this.slide > 0) this.slide = Math.max(0, this.slide - dt);
     const gap = this.turbo > 0 ? null : this.gapAt(this.seg, this.s);
-    if (this.air || this.falling || gap) {
+    if (this.falling) {
+      // dalla buca non si esce in avanti: la parete in fondo ferma la corsa e si cade fino in fondo
+      this.fallT += dt;
       this.vy -= GRAVITY * dt; this.y += this.vy * dt;
-      if (!gap && !this.falling && this.y <= 0) {
+      const fg = this.fallGap, edge = fg.boxes[0].s1 - 0.3;
+      if (this.s > edge) {
+        if (this.fallAir && this.y > -0.35) {
+          // salto appena corto: ti aggrappi al bordo, risali e inciampi
+          const out = fg.boxes[0].s1 + 0.05; this.dist += out - this.s; this.s = out;
+          this.falling = false; this.fallGap = null; this.air = false; this.y = 0; this.vy = 0; this.slideQueued = false;
+          game.ev('land');
+          this.stumble(game, fg);
+          if (!this.alive) return;
+        } else { const over = this.s - edge; this.s = edge; this.dist -= over; this.clean -= over; }
+      }
+      if (this.falling && this.y < -1.1) { this.die(fg.water ? 'conca' : 'scavo', game); return; }
+    } else if (this.air || gap) {
+      this.vy -= GRAVITY * dt; this.y += this.vy * dt;
+      if (gap && this.y < 0) {
+        // si comincia a cadere nella buca (ricordando se si era in salto o si è entrati correndo)
+        this.falling = true; this.fallGap = gap; this.fallT = 0; this.fallAir = this.air;
+        if (this.y < -1.1) { this.die(gap.water ? 'conca' : 'scavo', game); return; }
+      } else if (!gap && this.y <= 0) {
         this.y = 0; this.vy = 0;
         if (this.air) { this.air = false; game.ev('land'); if (this.slideQueued) { this.slideQueued = false; this.slide = SLIDE_TIME; game.ev('slide'); } }
-      } else if (gap && this.y < 0) {
-        this.falling = true;
-        if (this.y < -1.1) { this.die(gap.water ? 'conca' : 'scavo', game); return; }
       }
     }
     const seg = this.seg, toJ = seg.len - this.s;

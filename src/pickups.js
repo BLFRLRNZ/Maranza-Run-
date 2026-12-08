@@ -82,6 +82,19 @@ export const POWER = {
   magnete: { label: 'ABBONAMENTO CALAMITA', dur: 10, color: '#e23b4a' },
   virale: { label: 'VIRALE ×2', dur: 8, color: '#ff4fa0' },
 };
+// Potenziamenti da comprare con le monete: ogni livello allunga la durata del bonus
+export const UPGRADES = [
+  { key: 'turbo', name: 'Turbo monopattino', icon: '🛴', step: 1.2 },
+  { key: 'scudo', name: 'Scudo panettone', icon: '🛡️', step: 5 },
+  { key: 'magnete', name: 'Abbonamento calamita', icon: '🧲', step: 2.5 },
+  { key: 'virale', name: 'Virale ×2', icon: '📱', step: 2 },
+];
+export const UP_MAX = 5;
+export const UP_PRICES = [300, 750, 1500, 3000, 6000];
+export function powerDur(key, up) {
+  const u = UPGRADES.find((x) => x.key === key);
+  return POWER[key].dur + (u ? u.step * Math.min(UP_MAX, (up && up[key]) || 0) : 0);
+}
 const PARTS = {};
 function parts(type) {
   if (PARTS[type]) return PARTS[type];

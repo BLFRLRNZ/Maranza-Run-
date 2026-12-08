@@ -135,7 +135,7 @@ button{font:inherit;color:inherit;cursor:pointer}
   <div class="panel">
     <div class="stats"><span>Record <b id="mBest">0 m</b></span><span><i class="coin"></i><b id="mCoins">0</b></span></div>
     <button id="play" class="btn big">CORRI!</button>
-    <div class="row"><button id="toShop" class="btn">Personaggi</button><button id="toMis" class="btn">Missioni</button><button id="audioBtn" class="btn">Audio: sì</button></div>
+    <div class="row"><button id="toShop" class="btn">Negozio</button><button id="toMis" class="btn">Missioni</button><button id="audioBtn" class="btn">Audio: sì</button></div>
   </div>
 </section>
 
@@ -151,6 +151,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .sw i{display:block}
 .hi b{display:block;font-size:17px}
 .hi small{display:block;color:#bdb4a6;font-size:13px}
+.sub{margin:6px 2px 0;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#bdb4a6}
+.ic{width:42px;height:42px;border-radius:10px;display:grid;place-items:center;font-size:23px;line-height:1}
+.pips{display:flex;gap:4px;margin-top:6px}.pips i{width:18px;height:6px;border-radius:3px;background:#3a3742}.pips i.on{background:var(--t)}
 .mis{background:var(--ink2);border-radius:16px;padding:10px 12px}
 .mt{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
 .mt b{font-size:15px}
@@ -163,8 +166,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 </style>
 <section id="shop" class="screen" hidden>
   <div class="sheet">
-    <div class="sheet-h"><h2>Personaggi</h2><div class="wallet"><i class="coin"></i><span id="sCoins">0</span></div></div>
+    <div class="sheet-h"><h2>Negozio</h2><div class="wallet"><i class="coin"></i><span id="sCoins">0</span></div></div>
+    <h3 class="sub">Personaggi</h3>
     <div id="heroes" class="heroes"></div>
+    <h3 class="sub">Potenziamenti</h3>
+    <div id="ups" class="heroes"></div>
     <button class="btn back">Indietro</button>
   </div>
 </section>

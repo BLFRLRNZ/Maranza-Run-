@@ -24,6 +24,10 @@ export const UI = {
       const b = e.target.closest('button[data-id]');
       if (b) { e.stopPropagation(); h.hero(b.dataset.id); }
     });
+    $('ups').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-up]');
+      if (b) { e.stopPropagation(); h.upgrade(b.dataset.up); }
+    });
     this.last = {};
   },
   show(name) {
@@ -107,8 +111,16 @@ export const UI = {
     const a = audioOn ? 'Audio: sì' : 'Audio: no';
     $('audioBtn').textContent = a; $('pAudio').textContent = a;
   },
-  renderShop(heroes, data) {
+  renderShop(heroes, data, ups = []) {
     $('sCoins').textContent = nf(data.coins);
+    const sec = (v) => (Math.round(v * 10) / 10).toLocaleString('it-IT') + ' s';
+    $('ups').innerHTML = ups.map((u) => {
+      const pips = Array.from({ length: u.max }, (_, i) => `<i class="${i < u.lv ? 'on' : ''}"></i>`).join('');
+      const btn = u.price == null ? '<button class="btn sm on" disabled>Al massimo</button>'
+        : `<button class="btn sm buy" data-up="${u.key}" ${data.coins < u.price ? 'disabled' : ''}><i class="coin"></i>${nf(u.price)}</button>`;
+      const txt = u.next == null ? `Dura ${sec(u.now)}` : `Dura ${sec(u.now)} → ${sec(u.next)}`;
+      return `<div class="hero"><div class="ic" style="background:${u.color}">${u.icon}</div><div class="hi"><b>${esc(u.name)}</b><small>${txt}</small><span class="pips">${pips}</span></div>${btn}</div>`;
+    }).join('');
     $('heroes').innerHTML = heroes.map((h) => {
       const owned = data.owned.includes(h.id), sel = data.sel === h.id;
       const sp = h.spec;

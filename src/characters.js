@@ -449,11 +449,11 @@ export function poseRide(r, t) {
 export const HEROES = [
   { id: 'rider', name: 'Il Rider', price: 0, desc: 'Consegna anche mentre scappa.',
     spec: { skin: 2, hair: '#20160f', hairStyle: 'short', top: '#e2482d', vest: '#d9dde0', zip: '#9d2a19', pants: '#272b34', shoes: '#f3f3f3', sole: '#262626', cap: '#262626', backpack: 'cube', bpColor: '#e2482d' } },
-  { id: 'studente', name: 'Lo Studente', price: 500, desc: 'Felpa, zaino e una tesi da finire.',
+  { id: 'studente', name: 'Lo Studente', price: 2500, desc: 'Felpa, zaino e una tesi da finire.',
     spec: { skin: 0, hair: '#5b3a22', hairStyle: 'puff', top: '#33457a', pants: '#cbb78c', shoes: '#ffffff', sole: '#d4d4d4', backpack: 'bag', bpColor: '#3a7d5c', glasses: 'thin', hood: true } },
-  { id: 'bauscia', name: 'Il Bauscia', price: 1500, desc: 'Giacca, cravatta e ventiquattrore.',
+  { id: 'bauscia', name: 'Il Bauscia', price: 7500, desc: 'Giacca, cravatta e ventiquattrore.',
     spec: { skin: 5, hair: '#1e1a17', hairStyle: 'slick', top: '#1f2638', shirt: '#ffffff', tie: '#c0262d', pants: '#1f2638', shoes: '#1a1410', sole: '#0d0d0d', glasses: 'sun', briefcase: '#6b4524' } },
-  { id: 'sciura', name: 'La Sciura', price: 3000, desc: 'Pelliccia, perle e zero paura.',
+  { id: 'sciura', name: 'La Sciura', price: 15000, desc: 'Pelliccia, perle e zero paura.',
     spec: { skin: 5, hair: '#e6cf92', hairStyle: 'bun', top: '#7b5a3d', coat: true, pants: '#7b5a3d', legs: '#1b1b1b', thinLegs: true, heels: true, shoes: '#141414', pearls: true, glasses: 'sun', handbag: '#8e1f2d' } },
 ];
 

@@ -5,7 +5,7 @@ import { initMaterials, MAT, CURVE, CAMPOS, shadowize } from './materials.js';
 import { initPools, HEROES, flyPigeon } from './characters.js';
 import { Track } from './track.js';
 import { PATTERNS } from './obstacles.js';
-import { Coins, POWER } from './pickups.js';
+import { Coins, POWER, UPGRADES, UP_MAX, UP_PRICES, powerDur } from './pickups.js';
 import { Player } from './player.js';
 import { Chase } from './chase.js';
 import { Sound } from './audio.js';
@@ -328,7 +328,7 @@ const handlers = {
   skip() { if (state === 'scene') intro.skip(); },
   open(name) {
     snd.init(); snd.click();
-    if (name === 'shop') UI.renderShop(HEROES, Save.data);
+    if (name === 'shop') UI.renderShop(HEROES, Save.data, shopUps());
     if (name === 'missions') UI.renderMissions(missions.active, (m) => missions.progress(m), Save.data.missions.done || 0);
     if (name === 'menu') refreshMenu();
     menuView = name === 'shop' ? 'shop' : 'main';
@@ -359,9 +359,25 @@ const handlers = {
     } else snd.click();
     d.sel = id; Save.save();
     player.setHero(h.spec); shadowize(player.group);
-    UI.renderShop(HEROES, d);
+    UI.renderShop(HEROES, d, shopUps());
+  },
+  // potenziamenti dei bonus
+  upgrade(key) {
+    const d = Save.data, up = d.up || (d.up = {}), lv = up[key] || 0;
+    if (lv >= UP_MAX || d.coins < UP_PRICES[lv]) return;
+    d.coins -= UP_PRICES[lv]; up[key] = lv + 1; snd.power(); Save.save();
+    UI.renderShop(HEROES, d, shopUps());
   },
 };
+// voci del negozio per i potenziamenti: livello, durata adesso e dopo, prezzo
+function shopUps() {
+  const up = Save.data.up || {};
+  return UPGRADES.map((u) => {
+    const lv = Math.min(UP_MAX, up[u.key] || 0);
+    return { key: u.key, name: u.name, icon: u.icon, color: POWER[u.key].color, lv, max: UP_MAX, now: powerDur(u.key, up), next: lv < UP_MAX ? powerDur(u.key, { [u.key]: lv + 1 }) : null, price: lv < UP_MAX ? UP_PRICES[lv] : null };
+  });
+}
+const pdur = (k) => powerDur(k, Save.data.up);
 UI.init(handlers);
 if (DEBUG) window.__mr = { get state() { return state; }, player, track, chase, handlers, coins, get runCoins() { return runCoins; }, renderer, Save, intro, MAT, CURVE, scene, camera, PATTERNS, game, brawl, fx, snd, get deathT() { return deathT; } };
 
@@ -608,7 +624,7 @@ function runLogic(dt) {
   for (const ob of seg.obs) {
     if (ob.photo && !ob.photoDone && player.prevS < ob.s && player.s >= ob.s) {
       ob.photoDone = true;
-      if (!ob.hit && Math.abs(Math.round(player.x / LANE_W) - ob.lane) === 1) { viral = POWER.virale.dur; snd.viral(); UI.toast('SEI VIRALE! MONETE ×2', '#ff4fa0', 1.8); stat('virals'); }
+      if (!ob.hit && Math.abs(Math.round(player.x / LANE_W) - ob.lane) === 1) { viral = pdur('virale'); snd.viral(); UI.toast('SEI VIRALE! MONETE ×2', '#ff4fa0', 1.8); stat('virals'); }
     }
     if (ob.kind === 'tram' && !ob.passed && !ob.hit && ob.s + 13 < player.s) { ob.passed = true; stat('trams'); }
     if (ob.gap && !ob.passed && player.s > ob.boxes[0].s1) { ob.passed = true; stat('gaps'); }
@@ -616,19 +632,19 @@ function runLogic(dt) {
   for (const p of seg.powerups) {
     if (!p.taken && Math.abs(p.s - player.s) < 1.25 && Math.abs(p.x - player.x) < 1.25 && player.y < 2.4) {
       p.taken = true; p.mesh.visible = false; snd.power();
-      if (p.type === 'turbo') { player.turbo = POWER.turbo.dur; stat('turbos'); }
-      if (p.type === 'scudo') player.shieldT = POWER.scudo.dur;
-      if (p.type === 'magnete') player.magnet = POWER.magnete.dur;
+      if (p.type === 'turbo') { player.turbo = pdur('turbo'); stat('turbos'); }
+      if (p.type === 'scudo') player.shieldT = pdur('scudo');
+      if (p.type === 'magnete') player.magnet = pdur('magnete');
       UI.toast(POWER[p.type].label, POWER[p.type].color, 1.6);
     }
   }
   // HUD
   UI.setHUD(player.dist, runCoins);
   const pw = [];
-  if (player.turbo > 0) pw.push({ key: 'turbo', label: 'Turbo', color: POWER.turbo.color, frac: player.turbo / POWER.turbo.dur });
-  if (player.shieldT > 0) pw.push({ key: 'scudo', label: 'Panettone', color: POWER.scudo.color, frac: player.shieldT / POWER.scudo.dur });
-  if (player.magnet > 0) pw.push({ key: 'magnete', label: 'Calamita', color: POWER.magnete.color, frac: player.magnet / POWER.magnete.dur });
-  if (viral > 0) pw.push({ key: 'virale', label: 'Virale ×2', color: POWER.virale.color, frac: viral / POWER.virale.dur });
+  if (player.turbo > 0) pw.push({ key: 'turbo', label: 'Turbo', color: POWER.turbo.color, frac: player.turbo / pdur('turbo') });
+  if (player.shieldT > 0) pw.push({ key: 'scudo', label: 'Panettone', color: POWER.scudo.color, frac: player.shieldT / pdur('scudo') });
+  if (player.magnet > 0) pw.push({ key: 'magnete', label: 'Calamita', color: POWER.magnete.color, frac: player.magnet / pdur('magnete') });
+  if (viral > 0) pw.push({ key: 'virale', label: 'Virale ×2', color: POWER.virale.color, frac: viral / pdur('virale') });
   UI.powers(pw);
   const th = player.threat / THREAT_TIME;
   UI.danger(th > 0 ? 0.35 + 0.35 * th + Math.sin(T * 9) * 0.08 : 0);

@@ -1,6 +1,6 @@
 // Salvataggio: sul dispositivo e, quando disponibile, nel profilo dell'utente
 const KEY = 'maranza-run-save-v1';
-const defaults = () => ({ v: 1, t: 0, coins: 0, best: 0, owned: ['rider'], sel: 'rider', audio: true, runs: 0, tut: {}, missions: null });
+const defaults = () => ({ v: 1, t: 0, coins: 0, best: 0, owned: ['rider'], sel: 'rider', audio: true, runs: 0, tut: {}, missions: null, up: {} });
 
 export const Save = {
   data: defaults(),
@@ -28,6 +28,10 @@ export const Save = {
     const owned = new Set([...(Array.isArray(d.owned) ? d.owned : []), ...(Array.isArray(r.owned) ? r.owned : [])]);
     out.owned = [...owned].filter((x) => typeof x === 'string');
     out.runs = Math.max(Number(d.runs) || 0, Number(r.runs) || 0);
+    // i potenziamenti comprati non si perdono: per ognuno vale il livello più alto
+    const up = {};
+    for (const src of [d.up, r.up]) if (src && typeof src === 'object') for (const [k, v] of Object.entries(src)) up[k] = Math.max(up[k] || 0, Math.min(5, Math.floor(Number(v) || 0)));
+    out.up = up;
     out.coins = Math.max(0, Number(out.coins) || 0);
     this.data = out;
     try { localStorage.setItem(KEY, JSON.stringify(out)); } catch (e) { /* niente */ }
