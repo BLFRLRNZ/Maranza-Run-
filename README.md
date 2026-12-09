@@ -16,6 +16,7 @@ In piazza del Duomo pesti per sbaglio le TN nuove a un maranza: lui e i suoi ami
 | Pausa | tasto in alto a destra | Esc o P |
 
 - Se inciampi, i maranza ti arrivano addosso e la loro musica trap si sente più forte. Se inciampi di nuovo mentre sono vicini, ti prendono e ti riempiono di botte in una nuvola da cartone animato (succede anche quando ti schianti e ti raggiungono).
+- I maranza parlano, ognuno a modo suo: il Capo si lamenta delle TN da duecento euro che gli hai pestato, il DJ con la cassa Bluetooth minaccia dissing e corse a tempo di drill, il Riccio infila "Zebbi" dappertutto. Se riesci a seminarli li prendi in giro e loro ti urlano dietro; quando ti prendono, uno dei tre ha l'ultima parola (che resta anche sul cartellino di fine corsa). Anche tiktoker, passanti e soldati hanno le loro battute, e le frasi non si ripetono finché non sono uscite tutte.
 - Se passi accanto a un tiktoker senza toccarlo diventi virale: per qualche secondo le monete valgono doppio.
 - I tram escono dalle gallerie in fondo alle vie e ti vengono incontro sui binari: quando senti la campanella, spostati di corsia. Vicino al Duomo le rotaie partono da un capolinea.
 - Occhio alle edicole: dietro può nascondersi un maranza col coltello che salta nella tua corsia. La corsia dalla parte opposta all'edicola è sempre libera; il panettone e il monopattino lo buttano giù.
@@ -26,7 +27,7 @@ In piazza del Duomo pesti per sbaglio le TN nuove a un maranza: lui e i suoi ami
 
 ## Lingue
 
-Il gioco è in italiano e in inglese: si cambia da **Opzioni → Lingua**. In inglese i maranza parlano come i "roadman" di Londra, mentre "Zebbi" e le TN restano come sono. La prima volta il gioco sceglie la lingua del telefono. Tutte le frasi sono in `src/i18n.js`: la chiave è la frase italiana, il valore la traduzione.
+Il gioco è in italiano e in inglese: si cambia da **Opzioni → Lingua**. In inglese i maranza parlano come i "roadman" di Londra, mentre "Zebbi" e le TN restano come sono. La prima volta il gioco sceglie la lingua del telefono. Le battute dei personaggi sono in `src/lines.js`; le traduzioni di tutte le frasi sono in `src/i18n.js`, dove la chiave è la frase italiana e il valore la traduzione.
 
 ## Le zone di Milano
 

@@ -67,7 +67,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 @keyframes toast{0%{opacity:0;transform:translate(-50%,-50%) rotate(-5deg) scale(.6)}12%{opacity:1;transform:translate(-50%,-50%) rotate(-5deg) scale(1.08)}20%{transform:translate(-50%,-50%) rotate(-5deg) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-60%) rotate(-5deg) scale(1)}}
 #hint{position:absolute;left:50%;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 8vh);transform:translateX(-50%);background:rgba(22,21,27,.86);color:#fff;border:2px solid var(--t);border-radius:14px;padding:.55em .9em;font-weight:800;font-size:17px;text-align:center;opacity:0;transition:opacity .25s;pointer-events:none;max-width:92vw}
 #hint.show{opacity:1}
-.bub{position:absolute;left:0;top:0;pointer-events:none;background:#fff;color:var(--ink);font-weight:800;font-size:16px;padding:.45em .75em;border-radius:14px;box-shadow:0 3px 0 rgba(0,0,0,.3);white-space:nowrap}
+.bub{position:absolute;left:0;top:0;pointer-events:none;background:#fff;color:var(--ink);font-weight:800;font-size:16px;padding:.45em .75em;border-radius:14px;box-shadow:0 3px 0 rgba(0,0,0,.3);white-space:normal;max-width:min(280px,78vw);width:max-content;text-align:center;line-height:1.25}
 .bub::after{content:"";position:absolute;left:50%;bottom:-8px;margin-left:-8px;border:8px solid transparent;border-top-color:#fff;border-bottom:0}
 #bubble2{background:#e9fbf8;border:2px solid var(--t)}
 #bubble2::after{border-top-color:var(--t)}

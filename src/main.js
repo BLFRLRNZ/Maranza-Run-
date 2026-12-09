@@ -6,7 +6,7 @@ import { initPools, HEROES, POOL, flyPigeon } from './characters.js';
 import { Track } from './track.js';
 import { PATTERNS } from './obstacles.js';
 import { Coins, POWER, UPGRADES, UP_MAX, UP_PRICES, powerDur } from './pickups.js';
-import { t, tf, setLang, detectLang } from './i18n.js';
+import { t, tf, setLang, detectLang, getLang } from './i18n.js';
 import { Player } from './player.js';
 import { Chase } from './chase.js';
 import { Sound } from './audio.js';
@@ -20,6 +20,7 @@ import { Intro, STOMP_S } from './intro.js';
 import { Brawl, FIGHT, CLEAR } from './brawl.js';
 import { makeClouds } from './sky.js';
 import { FX } from './fx.js';
+import * as LINES from './lines.js';
 import { toonPreload } from './toon/toon.js';
 
 const DEBUG = location.hash === '#debug';
@@ -176,17 +177,27 @@ const DEATH = {
   saracinesca: 'Hai preso la saracinesca in testa!', lavori: 'Hai sbattuto contro i lavori!',
   agguato: 'Il maranza col coltello ti ha beccato!',
 };
-const AMBUSH_LINES = ['Fermo lì, infame!', 'Dove c***o vai?', 'Oh! Vieni qua, sfigato!', 'Ti buco, fra!', 'Mo\u2019 ti sistemo!'];
-let ambush = null;
-// i soldati della postazione pensano che tu e i maranza stiate facendo jogging
-const SOLDIER_LINES = ['Che bravi questi ragazzi, fanno jogging!', 'Bravi ragazzi, tenetevi in forma!', 'Guarda che bravi, tutti a correre!', 'Ah, la corsetta della sera!', 'Aspetta gli amici, dai!', 'Che fiato, questi ragazzi!', 'Bravi! Allenamento di gruppo?', 'Mens sana in corpore sano!'];
-const SOLDIER_OOPS = ['Ehi, piano col jogging!', 'Occhio, campione!', 'Tutto a posto? Bevi un goccio d\u2019acqua!'];
-let soldier = null, soldierN = 0, soldierLast = '';
-function soldierSay(ob, lines, dur) {
-  let l = soldierN++ === 0 ? lines[0] : pick(lines);
-  if (l === soldierLast) l = pick(lines);
-  soldierLast = l; soldier = ob; UI.bubble(t(l), dur, 'bubble4');
+// battute (in lines.js): ogni gruppo è un mazzo mescolato, così non si ripetono di continuo
+const { deck } = LINES;
+const say = {
+  shout: deck(LINES.SHOUT), oops: deck(LINES.OOPS), m3: deck(LINES.M3), m3z: deck(LINES.M3_ZEBBI),
+  chase: deck(LINES.CHASE), capo: deck(LINES.CAPO), dj: deck(LINES.DJ), zebbi: deck(LINES.ZEBBI),
+  you: deck(LINES.YOU_ESCAPE), esc: deck(LINES.ESCAPE), zebbiEsc: deck(LINES.ZEBBI_ESCAPE),
+  qCapo: deck(LINES.QUIPS_CAPO), qDj: deck(LINES.QUIPS_DJ), qZebbi: deck(LINES.QUIPS_ZEBBI),
+  ambush: deck(LINES.AMBUSH), soldier: deck(LINES.SOLDIER.slice(1)), soldierOops: deck(LINES.SOLDIER_OOPS),
+  tiktok: deck(LINES.TIKTOK_OOPS), balletto: deck(LINES.BALLETTO_OOPS), viaggiatore: deck(LINES.PASSANTE_OOPS),
+};
+// chi parla: 0 il Capo (quello delle TN), 1 il DJ con la cassa, 2 il Riccio che dice Zebbi
+const voiceOf = (i) => chase.voices[i] || (i === 1 ? 'dj' : 'capo');
+function chaseLine(i) {
+  const v = voiceOf(i);
+  if (v === 'zebbi') return say.zebbi();
+  return Math.random() < 0.55 ? (v === 'dj' ? say.dj() : say.capo()) : say.chase();
 }
+let ambush = null;
+// i soldati della postazione pensano che tu e i maranza stiate facendo jogging: la prima volta dicono sempre la stessa
+let soldier = null, soldierN = 0;
+function soldierSay(ob, line, dur) { soldier = ob; UI.bubble(t(line), dur, 'bubble4'); }
 // posizione a schermo di un punto del mondo curvo (le cose lontane scendono sotto l'orizzonte)
 function bentProject(v) {
   const dx = v.x - camera.position.x, dz = v.z - camera.position.z;
@@ -207,12 +218,9 @@ const brawl = new Brawl(scene);
 shadowize(brawl.group);
 let brawlPending = false, brawlEnd = Infinity, nextBonk = 0;
 function stopBrawl() { brawl.stop(); brawlPending = false; brawlEnd = Infinity; player.hidden = false; player.ko = false; chase.hidden = false; }
-const QUIPS = ['«Le TN non si toccano, infame!»', '«Mo\u2019 le pulisci con la lingua, fra!»', '«Te l\u2019avevo detto: sei morto!»', '«Bro, ti abbiamo aperto!»', '«Così impari, sfigato!»', '«Erano nuove, co****ne!»'];
-const CHASE_LINES = ['Fermo lì, infame!', 'Ti apro, fra!', 'Dove c***o scappi?', 'Le mie TN, co****ne!', 'Sei morto, zio!', 'Corri corri, tanto ti becco!', 'Ti sfondo, giuro!', 'Torna qua, sfigato!', 'Fra, ti faccio nero!'];
-// il riccio infila "Zebbi" dappertutto
-const ZEBBI_LINES = ['ZEBBI!!', 'Zebbi, fermo lì!', 'Zebbi, ti apro!', 'Zebbi, sei morto!', 'Corri, zebbi!', 'Zebbi, le TN!!'];
-const ZEBBI_QUIPS = ['«Zebbi, così impari!»', '«Zebbi, ti abbiamo aperto!»', '«Zebbi… le TN non si toccano!»'];
 let quipWho = 0;
+// quando li semini: tu li prendi in giro e uno di loro risponde
+let lastThreat = 0, escReply = 0;
 const BONKS = ['POW!', 'SBAM!', 'BONK!', 'STOK!', 'PAF!', 'TUNF!', 'CIAF!', 'KRAK!', 'ZOT!'];
 
 function stat(name, n = 1) {
@@ -241,8 +249,9 @@ const game = {
       case 'turn': snd.turn(); stat('turnsRun'); feetDust(4, 0.45, 0.15, 0.1); break;
       case 'stumble':
         snd.stumble(); shakeAmt = 0.35; bubbleNext = 0; feetDust(9, 0.7, 0.2, -0.4);
-        if (data && (data.kind === 'tiktok' || data.kind === 'balletto')) UI.toast(t('«Ehi! Il mio video!»'), '#ff4fa0', 1.4);
-        if (data && data.kind === 'presidio') soldierSay(data, SOLDIER_OOPS, 1.8);
+        if (data && (data.kind === 'tiktok' || data.kind === 'balletto')) UI.toast(t(say[data.kind]()), '#ff4fa0', 1.4);
+        if (data && data.kind === 'viaggiatore') UI.toast(t(say.viaggiatore()), '#f2b23a', 1.4);
+        if (data && data.kind === 'presidio') soldierSay(data, say.soldierOops(), 1.8);
         break;
       case 'shield': snd.shield(); UI.toast(t('Il panettone ti ha salvato!'), '#f2b23a', 1.8); stat('shields'); break;
       case 'smash': snd.smash(); feetDust(8, 0.8, 0.22, -1.0); fx.sparks(player.wx + fwdX() * 1.0, player.gy + 1.0, player.wz + fwdZ() * 1.0, 10, '#fff3b0', 4); break;
@@ -269,8 +278,10 @@ const game = {
     chase.closing = true;
     if (kind === 'conca') snd.splash(); else if (kind === 'presi') snd.caught(); else snd.crash();
     shakeAmt = kind === 'presi' ? 0.2 : 0.6;
-    quipWho = Math.random() < 0.4 ? 2 : 0;
-    quip = t(chase.voices[quipWho] === 'zebbi' ? pick(ZEBBI_QUIPS) : pick(QUIPS));
+    const r = Math.random();
+    quipWho = r < 0.35 ? 2 : r < 0.6 ? 1 : 0;
+    const qv = voiceOf(quipWho);
+    quip = t(qv === 'zebbi' ? say.qZebbi() : qv === 'dj' ? say.qDj() : say.qCapo());
     bubbleWho = quipWho;
     // se non sei finito in una buca o nel Naviglio, ti raggiungono e ti riempiono di botte
     brawlPending = kind !== 'scavo' && kind !== 'conca';
@@ -344,6 +355,7 @@ const handlers = {
     UI.show(null); UI.hud(false); UI.resetHUD(); UI.bars(true); UI.skip(true);
     state = 'scene'; camBlend = 1; blendSrc = null;
     runCoins = 0; viral = 0; doneThisRun = []; bubbleNext = 2.5; tutT = 0; ambush = null; soldier = null; fx.clear();
+    lastThreat = 0; escReply = 0;
     missions.startRun();
     player.locked = true;
     snd.startMusic(); snd.setProx(0);
@@ -433,9 +445,9 @@ function sceneFx(k) {
   if (k === 'step') snd.footstep();
   else if (k === 'stomp') { snd.stomp(); snd.bleep(0.06); UI.pow(t('CA**O!!')); }
   else if (k === 'scratch') { snd.stopMusic(); snd.scratch(); }
-  else if (k === 'shout') { snd.newRun(runSeq); snd.startMusic(); snd.setProx(1); snd.pigeons(); bubbleWho = 0; UI.bubble(t('LE MIE TN, INFAME!!'), 0.95); }
-  else if (k === 'oops') UI.bubble(t('Ops… erano tarocche?'), 1.0, 'bubble2');
-  else if (k === 'm3') { bubbleWho = 2; UI.bubble(t(chase.voices[2] === 'zebbi' ? 'ZEBBI!! Apriamolo!!' : 'Raga, apriamolo!!'), 0.85); }
+  else if (k === 'shout') { snd.newRun(runSeq); snd.startMusic(); snd.setProx(1); snd.pigeons(); bubbleWho = 0; UI.bubble(t(say.shout()), 0.95); }
+  else if (k === 'oops') UI.bubble(t(say.oops()), 1.0, 'bubble2');
+  else if (k === 'm3') { bubbleWho = 2; UI.bubble(t(voiceOf(2) === 'zebbi' ? say.m3z() : say.m3()), 0.85); }
 }
 function endRun(quit = false) {
   const d = Save.data;
@@ -559,12 +571,12 @@ function frame(now) {
       if (e.type === 'tram' && state === 'run') { snd.tram(); UI.toast(t('TRAM IN ARRIVO!'), '#ee7d22', 1.4); }
       if (e.type === 'agguato' && state === 'run') {
         snd.knife(); ambush = e.ob;
-        UI.bubble(t(pick(AMBUSH_LINES)), 1.5, 'bubble3');
+        UI.bubble(t(say.ambush()), 1.5, 'bubble3');
         tut('agguato', 'Un maranza col coltello! Cambia corsia!', 2.6);
       }
       if (e.type === 'agguatoOk' && state === 'run') stat('agguati');
       if (e.type === 'pigeons') { snd.pigeons(); stat('pigeons'); }
-      if (e.type === 'soldati' && state === 'run') soldierSay(e.ob, SOLDIER_LINES, 2.6);
+      if (e.type === 'soldati' && state === 'run') soldierSay(e.ob, soldierN++ === 0 ? LINES.SOLDIER[0] : say.soldier(), 2.6);
     }
     if (state === 'run') runLogic(dt);
     else {
@@ -703,9 +715,17 @@ function runLogic(dt) {
     if (bubbleNext <= 0) {
       // parla uno a caso; il riccio, che è il più rumoroso, un po' più spesso
       bubbleWho = Math.random() < 0.45 ? 2 : Math.random() < 0.5 ? 0 : 1;
-      UI.bubble(t(chase.voices[bubbleWho] === 'zebbi' ? pick(ZEBBI_LINES) : pick(CHASE_LINES)), 1.3);
+      UI.bubble(t(chaseLine(bubbleWho)), 1.3);
       bubbleNext = 1.8;
     }
+  }
+  if (lastThreat > 0 && player.threat <= 0) { UI.bubble(t(say.you()), 1.4, 'bubble2'); escReply = 0.9; }
+  lastThreat = player.threat;
+  // la risposta arriva da dietro, quando sono già rimasti indietro (fuori dall'inquadratura): te la urlano
+  if (escReply > 0 && (escReply -= dt) <= 0) {
+    const zb = Math.random() < 0.4 && chase.voices.includes('zebbi');
+    const l = t(zb ? say.zebbiEsc() : say.esc());
+    UI.toast(getLang() === 'en' ? '“' + l + '”' : '«' + l + '»', '#e2482d', 1.6);
   }
   setRunStat('distRun', player.dist);
   setRunStat('clean', player.clean);
