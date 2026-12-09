@@ -109,6 +109,43 @@ class Trail {
   clear() { this.pts.length = 0; this.mesh.visible = false; }
 }
 
+// monete che volano da te alla mano del maranza col coltello (la rapina): archi che finiscono nel suo pugno
+const _tg = new THREE.Vector3();
+class CoinFly {
+  constructor(scene) {
+    const g = new THREE.CylinderGeometry(0.13, 0.13, 0.03, 16); g.rotateX(Math.PI / 2);
+    this.pool = [];
+    for (let i = 0; i < 18; i++) { const m = new THREE.Mesh(g, MAT.coin); m.visible = false; m.frustumCulled = false; scene.add(m); this.pool.push({ m, on: false }); }
+    this.target = null;
+  }
+  start(from, target, n) {
+    this.target = target;
+    this.pool.forEach((c, i) => {
+      c.on = i < n; c.m.visible = false;
+      if (!c.on) return;
+      c.t = -i * 0.035; c.dur = 0.4 + rand(0, 0.14);
+      c.p0 = (c.p0 || new THREE.Vector3()).set(from.x + rand(-0.25, 0.25), from.y + rand(0, 0.5), from.z + rand(-0.25, 0.25));
+      c.lift = rand(0.7, 1.6); c.spin = rand(0, 6);
+    });
+  }
+  update(dt, arrive) {
+    if (!this.target) return;
+    this.target.getWorldPosition(_tg);
+    let live = 0;
+    for (const c of this.pool) {
+      if (!c.on) continue;
+      live++; c.t += dt;
+      if (c.t < 0) continue;
+      const u = Math.min(1, c.t / c.dur), e = u * u * (3 - 2 * u);
+      c.m.position.lerpVectors(c.p0, _tg, e); c.m.position.y += Math.sin(Math.PI * u) * c.lift;
+      c.m.rotation.set(c.spin + c.t * 14, c.t * 9, 0); c.m.visible = true;
+      if (u >= 1) { c.on = false; c.m.visible = false; arrive(c.m.position); }
+    }
+    if (!live) this.target = null;
+  }
+  clear() { for (const c of this.pool) { c.on = false; c.m.visible = false; } this.target = null; }
+}
+
 export class FX {
   constructor(scene, camera) {
     const gd = new GeoBuilder({ colors: true }); gd.color('#ffffff'); gd.add(PRIM.ico0, null, (x, y) => 0.82 + 0.22 * (y * 0.5 + 0.5));
@@ -127,6 +164,7 @@ export class FX {
     this.cx = 0; this.cz = 0;
     this.lines = new SpeedLines(camera);
     this.trail = new Trail(scene);
+    this.coins = new CoinFly(scene);
   }
   // velocità del giocatore: le particelle nuove ne ereditano una parte
   carry(vx, vz) { this.cx = vx; this.cz = vz; }
@@ -188,6 +226,7 @@ export class FX {
       if (!live) { this.ns = 0; this.spark.visible = false; }
     }
     this.trail.update(t);
+    this.coins.update(dt, (p) => this.sparks(p.x, p.y, p.z, 2, '#ffe066', 2));
   }
   clear() {
     for (const p of this.pd) p.t = p.life = 1;
@@ -197,5 +236,6 @@ export class FX {
     this.dust.instanceMatrix.needsUpdate = this.spark.instanceMatrix.needsUpdate = true;
     this.dust.visible = this.spark.visible = false; this.nd = this.ns = 0;
     this.trail.clear();
+    this.coins.clear();
   }
 }

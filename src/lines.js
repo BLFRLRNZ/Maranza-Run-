@@ -73,6 +73,12 @@ export const AMBUSH = [
   'Bella zio… dove corri?', 'Fermati, parliamo da uomini!', 'Ehi tu! Sì, proprio tu!',
 ];
 
+// --- il maranza col coltello se lo investi: ti frega il monopattino, ti svuota le tasche, oppure lo stendi al volo ---
+export const THIEF_SCOOTER = ['Grazie del passaggio, fra!', 'Bello il monopattino, lo prendo io!', 'Ciao fra, ci vediamo!', 'Questo adesso è mio, zio!', 'Bella corsa, infame!'];
+export const THIEF_COINS = ['Grazie della mancia, fra!', 'Pedaggio, zio!', 'Queste le prendo io!', 'Offri tu, fra!', 'Tassa di quartiere!', 'Grazie, infame!'];
+export const THIEF_BROKE = ['Neanche una moneta? Sfigato!', 'Tasche vuote, fra? Che tristezza!'];
+export const STRIKE = ['AHIAAA!!', 'NOOO!!', 'MAMMAAA!!', 'IL MIO COLTELLO!!'];
+
 // --- i soldati della postazione: pensano che tu e i maranza stiate facendo jogging (la prima è sempre questa) ---
 export const SOLDIER = [
   'Che bravi questi ragazzi, fanno jogging!', 'Bravi ragazzi, tenetevi in forma!', 'Guarda che bravi, tutti a correre!',

@@ -132,4 +132,65 @@ export function initMaterials() {
     if (k === 'facade' || k === 'groundFloor') { for (const f of Object.values(m)) bend(f); continue; }
     bend(m, k === 'char' || k === 'coin');
   }
+  // personaggi: le righe ondulate e le finestre dell'aria delle TN si disegnano qui, punto per punto
+  const ob = MAT.char.onBeforeCompile;
+  MAT.char.onBeforeCompile = (sh) => { ob(sh); shoeShader(sh); };
+  MAT.char.customProgramCacheKey = () => 'bend2-rim-tn';
+}
+
+// Righe delle TN calcolate nel frammento: restano nitide anche nel primo piano della scenetta.
+// Le coordinate sono quelle della scarpa (stile tn: altezza +0,43, scala 1,15) nello spazio dello stinco;
+// le maschere (tomaia, intersuola) e i colori arrivano dai vertici (attributi shoeA, shoeB).
+const SHOE_V = `
+attribute vec4 shoeA;
+attribute vec4 shoeB;
+attribute vec4 shoeC;
+varying vec4 vShoeA;
+varying vec4 vShoeB;
+varying vec4 vShoeC;
+varying vec3 vShoeP;
+varying vec3 vShoeN;`;
+const SHOE_F = `
+varying vec4 vShoeA;
+varying vec4 vShoeB;
+varying vec4 vShoeC;
+varying vec3 vShoeP;
+varying vec3 vShoeN;
+float shoeSeg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
+float shoeAir(vec2 p) {
+  float d = shoeSeg(p, vec2(0.045, 0.03), vec2(0.0, 0.029));
+  d = min(d, shoeSeg(p, vec2(-0.006, 0.03), vec2(-0.03, 0.029)));
+  d = min(d, shoeSeg(p, vec2(-0.07, 0.03), vec2(-0.098, 0.029)));
+  return min(d, shoeSeg(p, vec2(-0.11, 0.03), vec2(-0.142, 0.029)));
+}`;
+const SHOE_PAINT = `
+#include <color_fragment>
+if (vShoeA.x + vShoeB.x + vShoeC.x > 0.004) {
+  vec3 s = vec3(vShoeP.x, vShoeP.y + 0.43, vShoeP.z) / 1.15;
+  float side = abs(normalize(vShoeN).x);
+  // confine netto tra la suola scura e l'intersuola (con la griglia della mesh verrebbe a dentini)
+  float bot = clamp((vShoeB.x + vShoeC.x) * 1.8 - 0.4, 0.0, 1.0);
+  float dE = s.y - 0.0128, a0 = max(fwidth(dE) * 0.8, 1e-5);
+  vec3 mid = vShoeC.yzw * vShoeC.yzw;
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(mid, mid * 0.012 + vec3(0.008), 1.0 - smoothstep(-a0, a0, dE)), bot);
+  // tre righe ondulate sul fianco della tomaia
+  float w = 0.0055 * sin(s.z * 60.0 + 1.2), ds = 1.0;
+  for (int j = 0; j < 3; j++) ds = min(ds, abs(s.y - (0.056 + 0.02 * float(j) + w + 0.16 * (s.z + 0.02))) - 0.0052);
+  float a1 = max(fwidth(ds) * 0.8, 1e-5);
+  float kS = (1.0 - smoothstep(-a1, a1, ds)) * smoothstep(0.2, 0.4, side) * smoothstep(-0.14, -0.12, s.z) * step(0.03, s.y) * clamp(vShoeA.x * 1.6 - 0.3, 0.0, 1.0);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vShoeA.yzw * vShoeA.yzw, kS);
+  // finestre dell'aria nell'intersuola: bordo scuro sottile, riflesso chiaro in alto
+  vec2 p = s.zy;
+  float dW = shoeAir(p) - 0.0085, a2 = max(fwidth(dW) * 0.8, 1e-5);
+  float mB = smoothstep(0.3, 0.5, side) * clamp(vShoeB.x * 1.6 - 0.3, 0.0, 1.0);
+  float kW = (1.0 - smoothstep(-a2, a2, dW)) * mB;
+  float kH = (1.0 - smoothstep(-a2, a2, shoeAir(p - vec2(0.0, 0.0036)) - 0.0022)) * 0.6;
+  vec3 air = vShoeB.yzw * vShoeB.yzw;
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(air, max(air, vec3(0.85)), kH), kW);
+  float kR = (1.0 - smoothstep(-a2, a2, abs(dW) - 0.00075)) * mB;
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.42, kR);
+}`;
+function shoeShader(sh) {
+  sh.vertexShader = SHOE_V + '\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvShoeA = shoeA; vShoeB = shoeB; vShoeC = shoeC; vShoeP = position; vShoeN = normal;');
+  sh.fragmentShader = SHOE_F + '\n' + sh.fragmentShader.replace('#include <color_fragment>', SHOE_PAINT);
 }

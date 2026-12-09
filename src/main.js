@@ -4,7 +4,7 @@ import { initTextures, setAniso, TEX } from './textures.js';
 import { initMaterials, MAT, CURVE, CAMPOS, shadowize } from './materials.js';
 import { initPools, HEROES, POOL, flyPigeon } from './characters.js';
 import { Track } from './track.js';
-import { PATTERNS } from './obstacles.js';
+import { PATTERNS, mkAgguato } from './obstacles.js';
 import { Coins, POWER, UPGRADES, UP_MAX, UP_PRICES, powerDur } from './pickups.js';
 import { t, tf, setLang, detectLang, getLang } from './i18n.js';
 import { Player } from './player.js';
@@ -13,7 +13,7 @@ import { Sound } from './audio.js';
 import { Save } from './save.js';
 import { Missions } from './missions.js';
 import { ZONES, FOG_EVENT } from './zones.js';
-import { FWD, LANE_W, THREAT_TIME, CHASE_FAR, CHASE_NEAR, STAIR_H, stairOff } from './config.js';
+import { FWD, LANE_W, HW, THREAT_TIME, CHASE_FAR, CHASE_NEAR, STAIR_H, stairOff } from './config.js';
 import { clamp, lerp, lerpAngle, pick } from './util.js';
 import { UI } from './ui.js';
 import { Intro, STOMP_S } from './intro.js';
@@ -186,6 +186,7 @@ const say = {
   qCapo: deck(LINES.QUIPS_CAPO), qDj: deck(LINES.QUIPS_DJ), qZebbi: deck(LINES.QUIPS_ZEBBI),
   ambush: deck(LINES.AMBUSH), soldier: deck(LINES.SOLDIER.slice(1)), soldierOops: deck(LINES.SOLDIER_OOPS),
   tiktok: deck(LINES.TIKTOK_OOPS), balletto: deck(LINES.BALLETTO_OOPS), viaggiatore: deck(LINES.PASSANTE_OOPS),
+  thiefScooter: deck(LINES.THIEF_SCOOTER), thiefCoins: deck(LINES.THIEF_COINS), thiefBroke: deck(LINES.THIEF_BROKE), strike: deck(LINES.STRIKE),
 };
 // chi parla: 0 il Capo (quello delle TN), 1 il DJ con la cassa, 2 il Riccio che dice Zebbi
 const voiceOf = (i) => chase.voices[i] || (i === 1 ? 'dj' : 'capo');
@@ -238,6 +239,51 @@ function tut(key, text, dur) {
   if (text) UI.hint(t(text), dur);
 }
 
+// ---------- Rallentatore: quando in salto col monopattino stendi il maranza col coltello ----------
+// Il gioco va al 20% per poco meno di tre secondi; la telecamera ti gira intorno di 360° e finisce di nuovo
+// dietro di te, esattamente dove sarebbe stata, così si riparte senza andare alla cieca.
+const SLOW = { dur: 2.8, ts: 0.24 };
+let slowmo = null;
+const sst = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+const slowTs = () => { const u = slowmo.t / slowmo.dur; return lerp(1, SLOW.ts, sst(0, 0.05, u) * (1 - sst(0.84, 0.98, u))); };
+function startSlowmo(ob) { slowmo = { t: 0, dur: SLOW.dur, ob, dir: Math.random() < 0.5 ? 1 : -1 }; snd.slowIn(); }
+function endSlowmo(quiet = false) {
+  if (!slowmo) return;
+  slowmo = null;
+  if (!quiet && state === 'run') { snd.slowOut(); UI.toast(t('STESO!'), '#ffd21f', 1.5); }
+}
+function orbitCam(b, o) {
+  const u = clamp(slowmo.t / slowmo.dur, 0, 1);
+  const e = u * u * u * (u * (u * 6 - 15) + 10);
+  const ang = e * Math.PI * 2 * slowmo.dir;
+  const near = sst(0, 0.2, u) * (1 - sst(0.76, 0.97, u));
+  // centro del giro: tra te e il maranza che vola via, così nell'inquadratura ci siete tutti e due
+  slowmo.ob.rigs[0].hips.getWorldPosition(_v);
+  let mx = _v.x - player.wx, mz = _v.z - player.wz;
+  const md = Math.hypot(mx, mz), mk = md > 6 ? 6 / md : 1; mx *= mk * 0.42 * near; mz *= mk * 0.42 * near;
+  const cx = player.wx + mx, cz = player.wz + mz, cy = (player.gy || 0) + 0.95 + Math.max(0, player.y) * 0.45;
+  const ox = b.px - player.wx, oz = b.pz - player.wz, L0 = Math.hypot(ox, oz) || 1, Lr = lerp(L0, 5.0, near);
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  let rx = ((ox * ca - oz * sa) / L0) * Lr, rz = ((ox * sa + oz * ca) / L0) * Lr;
+  // resta dentro la via: niente facciate attraversate né il palazzo in fondo
+  const f = FWD[player.seg.dir], rr = FWD[(player.seg.dir + 1) & 3];
+  const lat = rx * rr[0] + rz * rr[1], fw = rx * f[0] + rz * f[1];
+  const cl = player.x + mx * rr[0] + mz * rr[1], cf = player.s + mx * f[0] + mz * f[1];
+  const latMax = HW - 0.55 - Math.sign(lat) * cl, fwMax = player.seg.len + HW - 0.8 - cf;
+  // se dalla parte dei palazzi non c'è spazio, la telecamera si accorcia ma sale: guarda dall'alto e vi tiene in quadro
+  let kl = 1, kf = 1;
+  if (Math.abs(lat) > latMax) kl = Math.max(0.15, latMax) / Math.abs(lat);
+  if (fw > fwMax) kf = Math.max(0.15, fwMax) / fw;
+  const la = lat * kl, fa = fw * Math.min(kf, 1);
+  rx = rr[0] * la + f[0] * fa; rz = rr[1] * la + f[1] * fa;
+  const lift = (1 - Math.min(kl, kf)) * 3.2;
+  o.px = cx + rx; o.pz = cz + rz; o.py = lerp(b.py, cy + 0.95 + lift, near);
+  o.lx = lerp(b.lx, cx, near); o.lz = lerp(b.lz, cz, near); o.ly = lerp(b.ly, cy, near);
+  o.fov = lerp(b.fov, b.fov - 4, near);
+}
+// dove sta sullo schermo un punto del mondo (per le scritte a fumetto)
+function screenOf(v) { bentProject(v); return [(v.x * 0.5 + 0.5) * innerWidth, (-v.y * 0.5 + 0.5) * innerHeight]; }
+
 const game = {
   track,
   ev(type, data) {
@@ -254,6 +300,32 @@ const game = {
         if (data && data.kind === 'presidio') soldierSay(data, say.soldierOops(), 1.8);
         break;
       case 'shield': snd.shield(); UI.toast(t('Il panettone ti ha salvato!'), '#f2b23a', 1.8); stat('shields'); break;
+      // il maranza col coltello: monopattino rubato, tasche svuotate, oppure steso al volo
+      case 'stolen':
+        snd.crash(); snd.stumble(); shakeAmt = 0.45; bubbleNext = 0; feetDust(12, 0.9, 0.24, -0.6);
+        UI.toast(t('Ti ha fregato il monopattino!'), '#ff6a13', 2.0);
+        ambush = data; UI.bubble(t(say.thiefScooter()), 2.2, 'bubble3');
+        break;
+      case 'robbed': {
+        const n = runCoins; runCoins = 0; ambush = data;
+        if (n > 0) {
+          player.rig.torso.getWorldPosition(_v);
+          fx.coins.start(_v, data.rigs[0].elR, Math.min(18, Math.max(5, Math.round(n / 4))));
+          snd.robbed(); UI.toast(tf('Ti ha rubato {n} monete!', { n }), '#e2482d', 2.2); UI.bubble(t(say.thiefCoins()), 2.0, 'bubble3');
+        } else { UI.toast(t('Ti ha frugato nelle tasche: vuote!'), '#e2482d', 2.0); UI.bubble(t(say.thiefBroke()), 2.0, 'bubble3'); }
+        break;
+      }
+      case 'strike': {
+        startSlowmo(data);
+        snd.bonk(); snd.punch(); shakeAmt = 0.22;
+        data.rigs[0].root.getWorldPosition(_v); _v.y += 1.1;
+        fx.sparks(_v.x, _v.y, _v.z, 12, '#fff3b0', 4);
+        const [sx, sy] = screenOf(_v.clone());
+        UI.bonk('SBAM!', sx, sy - 40);
+        ambush = data; UI.bubble(t(say.strike()), 1.8, 'bubble3');
+        stat('agguati');
+        break;
+      }
       case 'smash': snd.smash(); feetDust(8, 0.8, 0.22, -1.0); fx.sparks(player.wx + fwdX() * 1.0, player.gy + 1.0, player.wz + fwdZ() * 1.0, 10, '#fff3b0', 4); break;
       case 'feathers': UI.feathers(); snd.pigeons(); break;
       default: break;
@@ -274,6 +346,7 @@ const game = {
     if (seg.fog) { fogEvent = 26; setTimeout(() => { if (state === 'run') UI.toast(t('NEBBIA!'), '#9fb0c4', 1.5); }, 400); }
   },
   onDeath(kind) {
+    endSlowmo(true);
     state = 'dying'; deathT = 0; deathKind = kind;
     chase.closing = true;
     if (kind === 'conca') snd.splash(); else if (kind === 'presi') snd.caught(); else snd.crash();
@@ -291,7 +364,7 @@ const game = {
 
 // ---------- Comandi ----------
 function act(a) {
-  if (state !== 'run' || camBlend < 0.35) return;
+  if (state !== 'run' || camBlend < 0.35 || slowmo) return;
   player.act(a, game);
 }
 const app = document.getElementById('app');
@@ -354,7 +427,7 @@ const handlers = {
     worldFresh = false;
     UI.show(null); UI.hud(false); UI.resetHUD(); UI.bars(true); UI.skip(true);
     state = 'scene'; camBlend = 1; blendSrc = null;
-    runCoins = 0; viral = 0; doneThisRun = []; bubbleNext = 2.5; tutT = 0; ambush = null; soldier = null; fx.clear();
+    runCoins = 0; viral = 0; doneThisRun = []; bubbleNext = 2.5; tutT = 0; ambush = null; soldier = null; fx.clear(); slowmo = null;
     lastThreat = 0; escReply = 0;
     missions.startRun();
     player.locked = true;
@@ -426,7 +499,14 @@ function shopUps() {
 }
 const pdur = (k) => powerDur(k, Save.data.up);
 UI.init(handlers);
-if (DEBUG) window.__mr = { get state() { return state; }, player, track, chase, handlers, coins, get runCoins() { return runCoins; }, renderer, Save, intro, MAT, CURVE, scene, camera, PATTERNS, game, brawl, fx, snd, get deathT() { return deathT; } };
+if (DEBUG) window.__mr = { get state() { return state; }, player, track, chase, handlers, coins, get runCoins() { return runCoins; }, set runCoins(v) { runCoins = v; }, get slowmo() { return slowmo; }, renderer, Save, intro, MAT, CURVE, scene, camera, PATTERNS, game, brawl, fx, snd, get deathT() { return deathT; } };
+
+// nei test: un maranza col coltello d metri più avanti, nella via in cui sei
+if (DEBUG) window.__spawnAgg = (d = 45, side = 1) => {
+  const seg = player.seg, ob = mkAgguato(player.s + d, side);
+  seg.obs.push(ob); seg.group.add(ob.mesh); shadowize(ob.mesh);
+  return ob;
+};
 
 // fine della scenetta: parte la corsa
 function handoff() {
@@ -504,7 +584,8 @@ function updateCamera(dt) {
   else if (state === 'scene') Object.assign(camT, intro.cam);
   else if (state === 'run' || state === 'pause') {
     runCam(state === 'pause' ? 0 : dt, tmpA);
-    if (camBlend < 1 && blendSrc) { const k = ease(camBlend); for (const key in camT) camT[key] = lerp(blendSrc[key], tmpA[key], k); }
+    if (slowmo) orbitCam(tmpA, camT);
+    else if (camBlend < 1 && blendSrc) { const k = ease(camBlend); for (const key in camT) camT[key] = lerp(blendSrc[key], tmpA[key], k); }
     else Object.assign(camT, tmpA);
   } else if (state === 'dying' || state === 'over') {
     if (deathKind === 'presi' || deathT > 0.9) { caughtCam(tmpA); const k = clamp((deathT - (deathKind === 'presi' ? 0 : 0.9)) / 1.0, 0, 1); runCam(0, tmpB); const e = ease(k); for (const key in camT) camT[key] = lerp(tmpB[key], tmpA[key], e); }
@@ -548,6 +629,10 @@ function frame(now) {
 if (DEBUG) window.__advance = (dt) => step(dt);
 function step(dt) {
   if (state === 'pause') { updateCamera(0); CAMPOS.value.copy(camera.position); placeSun(); renderer.render(scene, camera); return; }
+  // al rallentatore il mondo va piano (dt del gioco), la telecamera e la misura delle prestazioni no (rdt)
+  const rdt = dt;
+  if (slowmo) { slowmo.t += rdt; if (slowmo.t >= slowmo.dur || state !== 'run') endSlowmo(state !== 'run'); }
+  if (slowmo) dt = rdt * slowTs();
   T += dt;
   TEX.water.offset.set(T * 0.03, T * 0.06);
   const port = camera.aspect < 0.8;
@@ -581,6 +666,7 @@ function step(dt) {
         tut('agguato', 'Un maranza col coltello! Cambia corsia!', 2.6);
       }
       if (e.type === 'agguatoOk' && state === 'run') stat('agguati');
+      if (e.type === 'strikeLand') { e.ob.rigs[0].root.getWorldPosition(_v); fx.puff(_v.x, _v.y + 0.1, _v.z, 12, 0.9, 0.24); snd.punch(); shakeAmt = Math.max(shakeAmt, 0.12); }
       if (e.type === 'pigeons') { snd.pigeons(); stat('pigeons'); }
       if (e.type === 'soldati' && state === 'run') soldierSay(e.ob, soldierN++ === 0 ? LINES.SOLDIER[0] : say.soldier(), 2.6);
     }
@@ -611,7 +697,7 @@ function step(dt) {
   }
   fx.update(dt, T);
   stepEnv(dt, false);
-  updateCamera(dt);
+  updateCamera(rdt);
   {
     let fa = 0;
     if (state === 'run' || state === 'dying' || state === 'pause') {
@@ -625,7 +711,7 @@ function step(dt) {
   }
   // righe di velocità: forti col turbo, leggere quando vai fortissimo
   {
-    const on = state === 'run' && player.alive;
+    const on = state === 'run' && player.alive && !slowmo;
     const target = !on ? 0 : player.turbo > 0 ? 1 : clamp((player.speed - 19) / 8, 0, 1) * 0.55;
     // punto di fuga della strada (con la curvatura del mondo)
     const ax = player.wx + fwdX() * 70, az = player.wz + fwdZ() * 70, ddx = ax - camera.position.x, ddz = az - camera.position.z;
@@ -649,7 +735,7 @@ function step(dt) {
   CAMPOS.value.copy(camera.position); placeSun(); clouds.update(camera.position, T);
   renderer.render(scene, camera);
   // la qualità si adatta al telefono anche nel menu e nella scenetta, così l'animazione iniziale resta fluida
-  if ((state === 'run' || state === 'menu' || state === 'scene') && !(DEBUG && window.__manual)) adaptQuality(dt);
+  if ((state === 'run' || state === 'menu' || state === 'scene') && !(DEBUG && window.__manual)) adaptQuality(rdt);
 }
 function brawlStep(dt) {
   if (brawlPending && !brawl.active) {
@@ -715,7 +801,7 @@ function runLogic(dt) {
   const th = player.threat / THREAT_TIME;
   UI.danger(th > 0 ? 0.35 + 0.35 * th + Math.sin(T * 9) * 0.08 : 0);
   const prox = clamp(1 - (chase.gap - CHASE_NEAR) / (CHASE_FAR - CHASE_NEAR), 0, 1);
-  snd.setProx(prox);
+  snd.setProx(slowmo ? 0 : prox);
   if (player.threat > 0) {
     bubbleNext -= dt;
     if (bubbleNext <= 0) {

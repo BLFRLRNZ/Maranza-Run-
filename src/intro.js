@@ -1,5 +1,6 @@
 import { poseReady, makeDirt, flyPigeon, Blend, nz } from './characters.js';
 import { CLIP, playClip } from './mocap.js';
+import { makeShoeDirt } from './toon/toon.js';
 const HK = 0.79 / 0.92;   // i personaggi sono un po' più bassi della scala delle clip
 const mixRot = (o, x, y, z, w) => o.set(o.x + (x - o.x) * w, o.y + (y - o.y) * w, o.z + (z - o.z) * w);
 // telefono: la sinistra lo tiene davanti al petto, la destra scrive (se both), la testa è china sullo schermo
@@ -83,9 +84,10 @@ export class Intro {
   // da chiamare dopo aver ricostruito il mondo
   setup() {
     const r = this.chase.rigs[0];
-    this.dirt = makeDirt(); this.dirt.position.set(0, -0.383, -0.05); this.dirt.visible = false;
-    if (r.dirt) { this.dirt.position.set(r.dirt[0], r.dirt[1], r.dirt[2]); this.dirt.rotation.x = r.dirt[3]; }
-    r.knL.add(this.dirt);
+    // il fango del pestone: segue la forma della punta della TN sinistra del Capo
+    this.dirt = r.toon ? makeShoeDirt(r) : makeDirt();
+    this.dirt.visible = false;
+    if (!r.toon) { this.dirt.position.set(0, -0.383, -0.05); r.knL.add(this.dirt); }
     this.player.phone(true);
     this.active = false; this.t = 0; this.ev = {};
     this.smoothReset();

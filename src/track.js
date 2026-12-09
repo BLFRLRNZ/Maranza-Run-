@@ -165,7 +165,7 @@ export class Track {
       if (!same && seg !== pl.seg.parent && seg.parent !== pl.seg && (!seg.parent || seg.parent.parent !== pl.seg)) continue;
       // distanza lungo il percorso dal giocatore all'inizio (s = 0) di questo tratto; null se è alle spalle
       const ahead = same ? -pl.s : seg.parent === pl.seg ? pl.seg.len - pl.s : seg.parent && seg.parent.parent === pl.seg ? pl.seg.len - pl.s + seg.parent.len : null;
-      const ctx = { sameSeg: same, ps: pl.s, px: pl.x, events, ahead, v: pv };
+      const ctx = { sameSeg: same, ps: pl.s, px: pl.x, events, ahead, v: pv, len: seg.len };
       for (const ob of seg.obs) updateObstacle(ob, dt, t, ctx);
       if (seg.decor) updateObstacle(seg.decor, dt, t, { sameSeg: false, ps: pl.s, px: pl.x, events: [] });
       for (const p of seg.powerups) if (!p.taken) { const it = p.mesh.userData.item; it.rotation.y += dt * 2.2; p.mesh.position.y = 1.05 + Math.sin(t * 3 + p.s) * 0.12; }

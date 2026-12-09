@@ -36,7 +36,7 @@ export const CHARS = [
     id: 'capo', group: 'maranza', name: 'Il Capo', tag: 'Le TN nuove di zecca. Guai a chi gliele pesta.',
     skin: '#d49a6c', hair: '#1b130e', hairStyle: 'fade', cap: { color: '#d3202f', under: '#26302b', back: false },
     face: 'duro', top: 'tuta', tuta: '#25272e', stripe: '#f1f1f1', stripes: 'due', collar: 'alto', chain: 'oro', bag: 'borsello', handR: 'aperta',
-    res: { shin: 1.5 },
+    res: { shin: 1.0 },
     shoe: { style: 'tn', upper: '#f5f5f5', wave: '#1c1e25', mid: '#ffffff', air: '#86ccff', sole: '#2b2c31', lace: '#f2f2f2' },
   },
   {
@@ -1059,10 +1059,14 @@ export function charParts(sp) {
       if (id === ID.foot) return C.pants;
       return mix(C.upper, mix(C.upper, WHITE, 0.3), Math.pow(max(0, ny), 10));
     }
+    // TN: righe ondulate e finestre dell'aria le disegna lo shader dei personaggi, nitide a ogni distanza
+    // (qui solo le maschere: tomaia e intersuola, con i loro colori)
+    if (shoeStyle === 'tn') T.xa = [id === ID.upper ? 1 : 0, C.wave[0], C.wave[1], C.wave[2], id === ID.midsole ? 1 : 0, C.air[0], C.air[1], C.air[2], id === ID.outsole ? 1 : 0, C.mid[0], C.mid[1], C.mid[2]];
     if (id === ID.outsole) return C.sole;
     if (id === ID.lace) return C.lace;
     if (id === ID.sock) return C.sock;
     if (id === ID.midsole) {
+      if (shoeStyle === 'tn') return C.mid;
       if (shoeStyle === 'runner') return C.mid;
       let k = 0;
       if (abs(nx) > 0.3) for (const [a, b] of [[0.045, 0.0], [-0.006, -0.03], [-0.07, -0.098], [-0.11, -0.142]]) k = max(k, cov(seg2(z, sy, a, 0.03, b, 0.029, 0.0085, 0.0085), 0.0022));
@@ -1076,7 +1080,7 @@ export function charParts(sp) {
         const k = cov(abs(sy - (0.045 + 0.32 * (z + 0.03) + 0.0 * z)) - 0.0075, 0.0025) * sstep(-0.1, -0.08, z) * (1 - sstep(0.04, 0.06, z));
         return mix(col, C.wave, k * sstep(0.25, 0.45, abs(nx)));
       }
-      if (z > -0.14 && sy > 0.03) {
+      if (shoeStyle !== 'tn' && z > -0.14 && sy > 0.03) {
         const w = 0.0055 * sin(z * 60 + 1.2);
         let k = 0;
         for (let j = 0; j < 3; j++) k = max(k, cov(abs(sy - (0.056 + 0.02 * j + w + 0.16 * (z + 0.02))) - 0.0052, 0.0022));

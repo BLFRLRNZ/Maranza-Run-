@@ -122,6 +122,14 @@ function geo(m) {
   g.setAttribute('normal', new THREE.BufferAttribute(m.N, 3, true));
   g.setAttribute('color', new THREE.BufferAttribute(m.C, 3, true));
   g.setIndex(new THREE.BufferAttribute(m.I, 1));
+  if (m.E) {
+    // righe delle TN: maschera della tomaia + colore delle righe, maschera dell'intersuola + colore dell'aria,
+    // maschera della suola + colore dell'intersuola
+    const ib = new THREE.InterleavedBuffer(m.E, 12);
+    g.setAttribute('shoeA', new THREE.InterleavedBufferAttribute(ib, 4, 0, true));
+    g.setAttribute('shoeB', new THREE.InterleavedBufferAttribute(ib, 4, 4, true));
+    g.setAttribute('shoeC', new THREE.InterleavedBufferAttribute(ib, 4, 8, true));
+  }
   if (m.W) {
     // pelle del busto: 0 = busto, 1 = coscia sinistra, 2 = coscia destra
     const n = m.P.length / 3, si = new Uint8Array(n * 4);
@@ -277,4 +285,164 @@ export function makeToonRig(sp) {
     else toonLoad(sp.toon, level ? 0 : 0.5, level).then((g) => attach(r, g, level, cs));
   }
   return r;
+}
+
+// ---------- Terra sulla TN pestata ----------
+// Impronta di fango della suola del protagonista sulla punta della scarpa sinistra del Capo: un decal che
+// segue la forma della scarpa (i triangoli della punta visti dall'alto, con una texture disegnata qui),
+// più qualche grumo di terra in rilievo. Costruita una volta per personaggio, appesa alla mesh vicina.
+const DIRT = new Map();
+const DX0 = -0.085, DX1 = 0.085, DZ0 = -0.27, DZ1 = -0.02;
+function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+function dirtTexture() {
+  // a sinistra l'impronta vista dall'alto (x, z), a destra il fango schiacciato fuori sui fianchi (z, distanza dal bordo)
+  const S = 512, cv = document.createElement('canvas'); cv.width = 2 * S; cv.height = S;
+  const g = cv.getContext('2d'), R = rng(7);
+  const X = (x) => ((x - DX0) / (DX1 - DX0)) * S, Y = (z) => (1 - (z - DZ0) / (DZ1 - DZ0)) * S;
+  const ppm = S / (DX1 - DX0);
+  const ring = (rx, ry, k, jag) => {
+    g.beginPath();
+    for (let i = 0; i <= 72; i++) {
+      const a = (i / 72) * Math.PI * 2, wob = 1 + jag * (0.07 * Math.sin(a * 5 + k) + 0.05 * Math.sin(a * 11 + 2 * k) + 0.06 * (R() - 0.5));
+      const px = Math.cos(a) * rx * wob, py = Math.sin(a) * ry * wob * (Math.sin(a) > 0 ? 1 : 0.92);
+      if (i) g.lineTo(px, py); else g.moveTo(px, py);
+    }
+  };
+  g.save();
+  g.translate(X(0.004), Y(-0.15)); g.rotate(0.28);
+  const L = 0.16 * ppm, Wd = 0.092 * ppm;
+  // alone di polvere chiara, poi il fango (più scuro e pieno al centro)
+  for (const [k, col, al] of [[1.25, '#9a8670', 0.32], [1.08, '#6a5442', 0.82], [0.99, '#4a3a2b', 0.95], [0.7, '#382a1e', 0.5]]) { g.fillStyle = col; g.globalAlpha = al; ring((Wd / 2) * k, (L / 2) * k, k * 3, 1); g.fill(); }
+  g.globalAlpha = 1;
+  // battistrada a spina di pesce: barrette scure in rilievo e solchi di fango più chiaro
+  g.save(); ring(Wd * 0.44, L * 0.46, 1, 0.3); g.clip();
+  const step = 0.0088 * ppm;
+  for (let y = -L * 0.6, n = 0; y < L * 0.6; y += step, n++) {
+    g.fillStyle = '#26190f'; g.globalAlpha = 0.88;
+    g.beginPath(); g.moveTo(-Wd * 0.6, y); g.lineTo(0, y - step * 0.55); g.lineTo(Wd * 0.6, y); g.lineTo(Wd * 0.6, y + step * 0.44); g.lineTo(0, y - step * 0.11); g.lineTo(-Wd * 0.6, y + step * 0.44); g.closePath(); g.fill();
+    g.fillStyle = '#8d7860'; g.globalAlpha = 0.5;
+    g.beginPath(); g.moveTo(-Wd * 0.6, y + step * 0.5); g.lineTo(0, y - step * 0.05); g.lineTo(Wd * 0.6, y + step * 0.5); g.lineTo(Wd * 0.6, y + step * 0.6); g.lineTo(0, y + step * 0.05); g.lineTo(-Wd * 0.6, y + step * 0.6); g.closePath(); g.fill();
+  }
+  // il tacchetto tondo al centro della pianta
+  g.globalAlpha = 0.8; g.strokeStyle = '#21160d'; g.lineWidth = 0.003 * ppm; g.beginPath(); g.arc(0, -L * 0.12, 0.016 * ppm, 0, Math.PI * 2); g.stroke();
+  g.restore();
+  g.strokeStyle = '#20150c'; g.lineWidth = 0.0035 * ppm; g.globalAlpha = 0.75; ring(Wd * 0.43, L * 0.45, 1, 0.25); g.stroke(); g.globalAlpha = 1;
+  // strisciate dove il piede ha girato, schizzi e luccichii del fango umido
+  for (let k = 0; k < 7; k++) {
+    const sx = (R() - 0.5) * Wd * 0.9, sy = L * (0.25 + R() * 0.3) * (R() < 0.5 ? -1 : 1);
+    g.strokeStyle = R() < 0.5 ? '#5a412b' : '#3a2819'; g.globalAlpha = 0.35 + R() * 0.3; g.lineWidth = (0.002 + R() * 0.004) * ppm; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(sx, sy); g.quadraticCurveTo(sx + (R() - 0.5) * 30, sy + Math.sign(sy) * 40, sx + (R() - 0.5) * 60, sy + Math.sign(sy) * (60 + R() * 40)); g.stroke();
+  }
+  for (let k = 0; k < 80; k++) {
+    const a = R() * Math.PI * 2, d = 0.55 + R() * 0.6, r = (0.0007 + R() * 0.0024) * ppm;
+    g.fillStyle = R() < 0.6 ? '#4a3524' : '#7b5d40'; g.globalAlpha = 0.55 + R() * 0.4;
+    g.beginPath(); g.ellipse(Math.cos(a) * Wd * d * 0.6, Math.sin(a) * L * d * 0.6, r, r * (0.6 + R() * 0.6), R() * 3, 0, Math.PI * 2); g.fill();
+  }
+  for (let k = 0; k < 16; k++) {
+    g.fillStyle = '#fff3dc'; g.globalAlpha = 0.16 + R() * 0.2;
+    g.beginPath(); g.ellipse((R() - 0.5) * Wd * 0.7, (R() - 0.5) * L * 0.7, (0.001 + R() * 0.002) * ppm, (0.0006 + R() * 0.001) * ppm, R() * 3, 0, Math.PI * 2); g.fill();
+  }
+  g.restore();
+  // fianchi: fango spremuto fuori dal bordo (u lungo la scarpa, v = distanza sotto il bordo) con qualche goccia
+  g.save(); g.translate(S, 0);
+  const U = (z) => ((z - DZ0) / (DZ1 - DZ0)) * S, V = (d) => (d / SIDE_D) * S;
+  for (let k = 0; k < 26; k++) {
+    const z = -0.23 + R() * 0.15, w = (0.006 + R() * 0.016) * ppm, h = V(0.004 + R() * 0.012);
+    g.fillStyle = R() < 0.55 ? '#4a3a2b' : '#64503e'; g.globalAlpha = 0.75 + R() * 0.2;
+    g.beginPath(); g.ellipse(U(z), V(0.002), w, h, 0, 0, Math.PI * 2); g.fill();
+    if (R() < 0.45) {
+      // goccia che cola
+      const dl = V(0.008 + R() * 0.014), dw = w * (0.18 + R() * 0.15);
+      g.fillRect(U(z) - dw / 2, V(0.002), dw, dl); g.beginPath(); g.arc(U(z), V(0.002) + dl, dw * 0.75, 0, Math.PI * 2); g.fill();
+    }
+  }
+  for (let k = 0; k < 40; k++) { g.fillStyle = '#4a3524'; g.globalAlpha = 0.5 + R() * 0.4; g.beginPath(); g.arc(U(-0.24 + R() * 0.19), V(0.003 + R() * 0.02), (0.0006 + R() * 0.0016) * ppm, 0, Math.PI * 2); g.fill(); }
+  g.restore();
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+const SIDE_D = 0.04;
+function dirtDecal(src) {
+  const P = src.attributes.position, N = src.attributes.normal, I = src.index;
+  // altezza del bordo della tomaia lungo la scarpa: il punto più alto vicino alla linea di mezzo
+  const BIN = 0.006, top = new Map();
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+    if (Math.abs(x) > 0.025 || y > -0.27 || z < DZ0 || z > DZ1) continue;
+    const b = Math.round(z / BIN); top.set(b, Math.max(top.get(b) ?? -9, y));
+  }
+  const edge = (z) => { const b = Math.round(z / BIN); return top.get(b) ?? top.get(b - 1) ?? top.get(b + 1) ?? -0.31; };
+  const pos = [], nor = [], uv = [], v = [0, 0, 0];
+  const push = (i, u, w) => {
+    const nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i), o = 0.0011;
+    pos.push(P.getX(i) + nx * o, P.getY(i) + ny * o, P.getZ(i) + nz * o); nor.push(nx, ny, nz); uv.push(u, w);
+  };
+  for (let t = 0; t < I.count; t += 3) {
+    let topOk = true, sideOk = true;
+    for (let q = 0; q < 3; q++) {
+      const i = I.getX(t + q); v[q] = i;
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i), ny = N.getY(i), nx = Math.abs(N.getX(i));
+      const inZ = z > DZ0 && z < DZ1;
+      topOk = topOk && inZ && x > DX0 && x < DX1 && y > -0.398 && y < -0.27 && ny > 0.12;
+      const d = edge(z) - y;
+      sideOk = sideOk && inZ && z > -0.245 && z < -0.07 && nx > 0.3 && ny <= 0.12 && d > -0.004 && d < SIDE_D;
+    }
+    // sopra: impronta (metà sinistra della texture); sui fianchi: fango spremuto (metà destra)
+    if (topOk) for (const i of v) push(i, 0.5 * (P.getX(i) - DX0) / (DX1 - DX0), (P.getZ(i) - DZ0) / (DZ1 - DZ0));
+    else if (sideOk) for (const i of v) push(i, 0.5 + 0.5 * (P.getZ(i) - DZ0) / (DZ1 - DZ0), 1 - Math.max(0, edge(P.getZ(i)) - P.getY(i)) / SIDE_D);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeBoundingSphere();
+  return g;
+}
+// grumi di terra appoggiati sulla scarpa, vicino al centro dell'impronta
+function dirtClumps(decal) {
+  const P = decal.attributes.position, N = decal.attributes.normal, R = rng(11);
+  const pick = [];
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); if (Math.abs(x - 0.004) < 0.035 && Math.abs(z + 0.15) < 0.055) pick.push(i); }
+  const g = new THREE.Group();
+  if (!pick.length) return g;
+  const geo = new THREE.IcosahedronGeometry(1, 1);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) { const k = 0.8 + 0.4 * Math.sin(p.getX(i) * 7.1 + p.getY(i) * 3.3) * Math.cos(p.getZ(i) * 5.7); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }
+  geo.computeVertexNormals();
+  const mat = bend(new THREE.MeshPhongMaterial({ color: 0x4a3423, shininess: 30, specular: 0x2a2018 }), true);
+  mat.userData = { cast: false, receive: true };
+  for (let k = 0; k < 9; k++) {
+    const i = pick[Math.floor(R() * pick.length)];
+    const s = k === 0 ? 0.011 : 0.0028 + R() * 0.0045;
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(P.getX(i), P.getY(i), P.getZ(i));
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(N.getX(i), N.getY(i), N.getZ(i)));
+    m.scale.set(s * (1 + R() * 0.5), s * (k === 0 ? 0.32 : 0.6), s * (1 + R() * 0.5));
+    m.rotateY(R() * 6);
+    m.receiveShadow = true;
+    g.add(m);
+  }
+  return g;
+}
+export function makeShoeDirt(r) {
+  const g = new THREE.Group();
+  const build = () => {
+    const lv = r.lod.shinL && r.lod.shinL.levels.find((l) => l.distance === 0);
+    if (!lv || g.parent) return !!g.parent;
+    let D = DIRT.get(r.toon);
+    if (!D) {
+      const geo = dirtDecal(lv.object.geometry);
+      const mat = bend(new THREE.MeshPhongMaterial({ map: dirtTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, shininess: 22, specular: 0x241c14 }), true);
+      mat.userData = { cast: false, receive: true };
+      D = { geo, mat, clumps: dirtClumps(geo) };
+      DIRT.set(r.toon, D);
+    }
+    const m = new THREE.Mesh(D.geo, D.mat); m.renderOrder = 3; m.receiveShadow = true;
+    g.add(m, D.clumps.clone());
+    lv.object.add(g);
+    return true;
+  };
+  if (!build()) toonLoad(r.toon, 0.5, 0).then(build);
+  return g;
 }

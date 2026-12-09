@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LANE_W, HW, SPEED_START, SPEED_MAX, ACCEL, GRAVITY, JUMP_V, SLIDE_TIME, PH, PH_SLIDE, PW, PD, FWD, yawOf, THREAT_TIME, stairOff } from './config.js';
-import { makeRig, makeShadow, poseSlide, poseStumble, poseFall, poseIdle, poseRide, poseScared, resetPose, makePhone, poseKO, landImpact, Blend, capturePose, applyPose, mixPose, POSE_LEN } from './characters.js';
+import { makeRig, makeShadow, poseSlide, poseStumble, poseFall, poseIdle, poseRide, poseScared, resetPose, makePhone, poseKO, landImpact, Blend, capturePose, applyPose, mixPose, POSE_LEN, scooterGeo, poseTumble, groundGap } from './characters.js';
 import { knock } from './obstacles.js';
 import { MAT } from './materials.js';
 import { SIGN, signUV } from './textures.js';
@@ -11,17 +11,11 @@ import { CLIP, sampleClip, applyClip, bestPhase } from './mocap.js';
 const _sa = new Float32Array(POSE_LEN), _sb = new Float32Array(POSE_LEN);
 const _ra = new Float32Array(28), _rb = new Float32Array(28), _rc = new Float32Array(28);
 // durata della dissolvenza quando si torna a correre, a seconda di dove si arriva
-const TO_RUN = { air: 0.15, slide: 0.24, ride: 0.25, intro: 0.4 };
-
-function rideScooter() {
-  const g = new GeoBuilder({ colors: true });
-  g.color('#19c3b0'); g.add(PRIM.box, M(0, 0.13, 0, 0, 0, 0, 0.2, 0.07, 1.0));
-  g.color('#1b1b1b'); for (const z of [-0.45, 0.45]) g.add(PRIM.cyl, M(0, 0.1, z, 0, 0, Math.PI / 2, 0.1, 0.08, 0.1));
-  g.color('#3a3a3a'); g.add(PRIM.cyl, M(0, 0.62, -0.5, 0.12, 0, 0, 0.03, 1.0, 0.03));
-  g.color('#19c3b0'); g.add(PRIM.box, M(0, 1.12, -0.56, 0, 0, 0, 0.55, 0.05, 0.05));
-  g.color('#fff6c8'); g.add(PRIM.box, M(0, 0.95, -0.6, 0, 0, 0, 0.12, 0.08, 0.04));
-  return new THREE.Mesh(g.build(), MAT.prop);
-}
+const TO_RUN = { air: 0.15, slide: 0.24, ride: 0.25, intro: 0.4, tumble: 0.3 };
+// capitombolo quando il maranza col coltello ti ruba il monopattino
+export const TUMBLE = 1.2;
+const sst = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+const tumbleK = (u) => (u < 0.12 ? 0.55 - 2 * u : u < 0.6 ? 0.31 + 0.1 * ((u - 0.12) / 0.48) : 0.41 + 0.59 * ((u - 0.6) / 0.4) ** 1.5);
 
 export class Player {
   constructor(scene) {
@@ -30,7 +24,7 @@ export class Player {
     this.shadow = makeShadow(1.05); scene.add(this.shadow);
     this.bubble = new THREE.Mesh(new THREE.SphereGeometry(1.15, 20, 14), MAT.shield);
     this.bubble.position.y = 0.95; this.bubble.visible = false; this.group.add(this.bubble);
-    this.scooter = rideScooter(); this.scooter.visible = false; this.group.add(this.scooter);
+    this.scooter = new THREE.Mesh(scooterGeo(), MAT.prop); this.scooter.visible = false; this.group.add(this.scooter);
     this.rig = null;
     this.phoneMesh = makePhone();
     this.anim = new Blend();
@@ -79,7 +73,7 @@ export class Player {
     this.speed = SPEED_START; this.slowT = 0; this.dist = 0;
     this.slide = 0; this.air = false; this.falling = false; this.fallGap = null; this.fallT = 0; this.fallAir = false; this.slideQueued = false; this.pendingTurn = null;
     this.yaw = yawOf(seg.dir); this.alive = true; this.dead = null; this.deadT = 0;
-    this.stumbleT = 0; this.threat = 0;
+    this.stumbleT = 0; this.threat = 0; this.tumbleT = 0; this.threatAfter = false;
     this.turbo = 0; this.shieldT = 0; this.magnet = 0; this.grace = 0;
     this.ph = 0; this.rp = 0; this.jMirror = false; this.prevS = 0; this.prevX = 0; this.clean = 0;
     this.locked = false; this.hidden = false; this.ko = false;
@@ -104,6 +98,8 @@ export class Player {
       if (can && toJ < win && toJ > -HW + 0.8) { this.pendingTurn = t; if (toJ <= 1.0) this.doTurn(game); return; }
       const nl = clamp(this.lane + (t === 'L' ? -1 : 1), -1, 1);
       if (nl !== this.lane) { this.prevLane = this.lane; this.lane = nl; game.ev('lane'); }
+    } else if (this.tumbleT > 0) {
+      return;
     } else if (a === 'up') {
       if (!this.air && !this.falling) { this.vy = JUMP_V; this.air = true; this.slide = 0; this.takeoff(); game.ev('jump'); }
       // salto "in extremis": appena messo il piede nella buca si può ancora saltare, per un istante
@@ -136,18 +132,20 @@ export class Player {
   }
   update(dt, game) {
     if (!this.alive) { this.updateDead(dt); return; }
-    for (const k of ['turbo', 'shieldT', 'magnet', 'grace', 'slowT', 'stumbleT']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
+    for (const k of ['turbo', 'shieldT', 'magnet', 'grace', 'slowT', 'stumbleT', 'tumbleT']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
     if (this.threat > 0) this.threat = Math.max(0, this.threat - dt);
+    if (this.threatAfter && this.tumbleT <= 0) { this.threatAfter = false; this.threat = THREAT_TIME; }
     this.speed = Math.min(SPEED_MAX, this.speed + ACCEL * dt);
     let v = this.speed * (this.turbo > 0 ? 1.5 : 1);
     if (this.slowT > 0) v *= 0.75;
+    if (this.tumbleT > 0) v *= tumbleK(1 - this.tumbleT / TUMBLE);
     this.v = v;
     const ds = v * dt;
     this.prevS = this.s; this.prevX = this.x;
     this.s += ds; this.dist += ds; this.clean += ds;
     this.x = damp(this.x, this.lane * LANE_W, 13, dt);
     if (this.slide > 0) this.slide = Math.max(0, this.slide - dt);
-    const gap = this.turbo > 0 ? null : this.gapAt(this.seg, this.s);
+    const gap = this.turbo > 0 || this.tumbleT > 0 ? null : this.gapAt(this.seg, this.s);
     if (this.falling) {
       // dalla buca non si esce in avanti: la parete in fondo ferma la corsa e si cade fino in fondo
       this.fallT += dt;
@@ -233,6 +231,9 @@ export class Player {
     }
   }
   hit(ob, b, side, game) {
+    if (ob.kind === 'agguato') { this.ambush(ob, game); return; }
+    // durante il capitombolo non ti fai male (e non lampeggi)
+    if (this.tumbleT > 0) { if (!ob.hard && !ob.hit) { ob.hit = true; knock(ob, this.speed); } return; }
     if (this.turbo > 0 || this.grace > 0) {
       if (!ob.hard && !ob.hit) { ob.hit = true; knock(ob, this.speed); game.ev('smash', ob); }
       return;
@@ -252,6 +253,34 @@ export class Player {
     }
     if (this.shieldT > 0) { this.useShield(game); this.grace = 1.1; return; }
     this.die(ob.kind, game);
+  }
+  // Il maranza col coltello:
+  // - in monopattino e in salto lo stendi (rallentatore e giro di telecamera, in main.js);
+  // - in monopattino a terra fai un capitombolo e lui scappa col tuo monopattino;
+  // - a piedi ti ruba tutte le monete della corsa e inciampi (i maranza ti raggiungono).
+  // Il panettone ti protegge, come sempre.
+  ambush(ob, game) {
+    if (ob.hit) return;
+    ob.hit = true;
+    if (this.turbo > 0 && (this.air || this.y > 0.25)) {
+      ob.strike = true; this.turbo += 1.2;
+      game.ev('strike', ob);
+      return;
+    }
+    if (this.shieldT > 0) { this.useShield(game); knock(ob, this.speed); return; }
+    if (this.turbo > 0) {
+      ob.steal = true; this.turbo = 0; this.tumbleT = TUMBLE; this.clean = 0; this.slide = 0;
+      game.ev('stolen', ob);
+      if (this.threat > 0) { this.die('presi', game); return; }
+      // i maranza arrivano quando ti rialzi (prima si vede lui che scappa col monopattino)
+      this.threatAfter = true;
+      return;
+    }
+    if (this.grace > 0) { knock(ob, this.speed); game.ev('smash', ob); return; }
+    ob.rob = true;
+    game.ev('robbed', ob);
+    this.stumble(game, ob);
+    this.slowT = 1.4;
   }
   useShield(game) { this.shieldT = 0; this.grace = Math.max(this.grace, 0.8); game.ev('shield'); }
   stumble(game, ob) {
@@ -293,6 +322,13 @@ export class Player {
       else poseFall(r, this.deadT);
       A.end(r, dt);
     } else if (this.turbo > 0) { A.go(r, 'ride', 0.2); poseRide(r, t); A.end(r, dt); r.root.position.y = 0.17; }
+    else if (this.tumbleT > 0) {
+      const u = 1 - this.tumbleT / TUMBLE;
+      r.root.position.y = 0; A.go(r, 'tumble', 0.06); poseTumble(r, u); A.end(r, dt);
+      // mentre rotola resta appoggiato a terra: né sotto né sospeso
+      const w = sst(0.11, 0.16, u) * (1 - sst(0.55, 0.62, u));
+      if (w > 0) r.root.position.y = -groundGap(r) * w;
+    }
     else {
       r.root.position.y = 0;
       if (this.slide > 0) { A.go(r, 'slide', 0.12); poseSlide(r, t, 1 - this.slide / SLIDE_TIME); }
@@ -322,14 +358,14 @@ export class Player {
       // atterraggio: si somma dopo la dissolvenza, così si sente tutto il peso
       if (this.landT < 0.26 && !this.air && this.slide <= 0) landImpact(r, Math.min(1, this.landT / 0.035) * (1 - this.landT / 0.26) ** 2);
     }
-    if (this.alive && this.turbo <= 0) r.root.position.y = 0;
+    if (this.alive && this.turbo <= 0 && this.tumbleT <= 0) r.root.position.y = 0;
     const hk = clamp(1 - Math.max(0, this.y) / 4, 0.35, 1);
     this.shadow.position.set(this.wx, 0.04, this.wz);
     this.shadow.scale.setScalar(1.05 * hk);
     this.shadow.visible = this.y > -0.2 && !this.hidden;
     this.bubble.visible = this.shieldT > 0 && this.alive;
     if (this.bubble.visible) { const p = 1 + Math.sin(t * 6) * 0.04; this.bubble.scale.setScalar(p); this.bubble.material.opacity = this.shieldT < 3 ? (Math.sin(t * 18) > 0 ? 0.26 : 0.08) : 0.22; }
-    r.root.visible = !this.hidden && !(this.grace > 0 && this.alive && this.turbo <= 0 && Math.sin(t * 40) > 0.3);
+    r.root.visible = !this.hidden && !(this.grace > 0 && this.alive && this.turbo <= 0 && this.tumbleT <= 0 && Math.sin(t * 40) > 0.3);
   }
   idle(t) {
     this.computeWorld();

@@ -410,5 +410,10 @@ export class Sound {
     this.tone(2500, 3600, 0.3, 'sine', 0.12); this.tone(5200, 6400, 0.26, 'sine', 0.05);
     this.tone(330, 230, 0.2, 'sawtooth', 0.12, 0.05); this.tone(495, 345, 0.18, 'square', 0.05, 0.05);
   }
+  // rapina: le monete che se ne vanno (arpeggio che scende)
+  robbed() { [12, 7, 4, 0, -5].forEach((n, i) => this.tone(midi(84 + n), midi(84 + n) * 0.97, 0.09, 'triangle', 0.16, i * 0.05)); this.whoosh(2400, 600, 0.3, 0.18); }
+  // rallentatore: un tonfo profondo che scende, e alla fine un risucchio che sale
+  slowIn() { this.tone(220, 45, 0.9, 'sine', 0.45); this.whoosh(1600, 120, 0.8, 0.3); }
+  slowOut() { this.whoosh(150, 2200, 0.45, 0.26); }
   smash() { if (!this.ctx) return; this.noiseHit(this.ctx.currentTime, 'bandpass', 900, 0.8, 0.45, 0.15, this.sfx); }
 }

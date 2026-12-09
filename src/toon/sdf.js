@@ -1,6 +1,6 @@
 // Piccolo kit per "scolpire" con le funzioni di distanza (SDF) e trasformarle in mesh.
 export const sqrt = Math.sqrt, abs = Math.abs, max = Math.max, min = Math.min, sin = Math.sin, cos = Math.cos;
-export const T = { id: 0 };
+export const T = { id: 0, xa: null };
 
 export function smin(a, b, k) { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25; }
 export function smax(a, b, k) { const h = max(k - abs(a - b), 0) / k; return max(a, b) + h * h * k * 0.25; }
@@ -109,6 +109,8 @@ export function meshSDF(F, paint, lo, hi, h, ao = 1) {
     if (i > 0 && j > 0 && (V[i + nx * j + sxy * (k + 1)] < 0) !== s0) quad(cid(i - 1, j - 1, k), cid(i, j - 1, k), cid(i, j, k), cid(i - 1, j, k), !s0);
   }
   const nv = pos.length / 3, P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), C = new Float32Array(nv * 3);
+  // dati in più per vertice (righe delle scarpe disegnate nello shader): paint li lascia in T.xa
+  let E = null;
   const e = h * 0.5;
   for (let n = 0; n < nv; n++) {
     let px = pos[3 * n], py = pos[3 * n + 1], pz = pos[3 * n + 2];
@@ -121,10 +123,17 @@ export function meshSDF(F, paint, lo, hi, h, ao = 1) {
     for (let k = 1; k <= 3; k++) { const hh = (0.006 + 0.01 * k * k) * ao; o += w * (hh - F(px + gx * hh, py + gy * hh, pz + gz * hh)) / ao; w *= 0.55; }
     const occ = max(0.45, min(1, 1 - 2.2 * o));
     F(px, py, pz);
+    T.xa = null;
     const col = paint(px, py, pz, gx, gy, gz, T.id);
+    if (T.xa) {
+      // maschera e colore (radice del valore lineare: più precisione negli scuri), con l'occlusione già applicata
+      if (!E) E = new Uint8Array(nv * 12);
+      const A = T.xa, o = 12 * n;
+      for (let q = 0; q < 12; q++) E[o + q] = Math.round(255 * clamp01(q % 4 === 0 ? A[q] : Math.sqrt(A[q] * occ)));
+    }
     P[3 * n] = px; P[3 * n + 1] = py; P[3 * n + 2] = pz;
     N[3 * n] = gx; N[3 * n + 1] = gy; N[3 * n + 2] = gz;
     C[3 * n] = col[0] * occ; C[3 * n + 1] = col[1] * occ; C[3 * n + 2] = col[2] * occ;
   }
-  return { P, N, C, I: nv < 65536 ? Uint16Array.from(idx) : Uint32Array.from(idx) };
+  return { P, N, C, E, I: nv < 65536 ? Uint16Array.from(idx) : Uint32Array.from(idx) };
 }

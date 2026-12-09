@@ -312,6 +312,92 @@ export function poseFilm(r, t) {
   r.hips.rotation.z = Math.sin(t * 2.6) * 0.05;
   r.hipL.rotation.z = -0.06; r.hipR.rotation.z = 0.06;
 }
+// monopattino (lo stesso per te e per il maranza che te lo ruba)
+let SCOOTER = null;
+export function scooterGeo() {
+  if (SCOOTER) return SCOOTER;
+  const g = new GeoBuilder({ colors: true });
+  g.color('#19c3b0'); g.add(PRIM.box, M(0, 0.13, 0, 0, 0, 0, 0.2, 0.07, 1.0));
+  g.color('#1b1b1b'); for (const z of [-0.45, 0.45]) g.add(PRIM.cyl, M(0, 0.1, z, 0, 0, Math.PI / 2, 0.1, 0.08, 0.1));
+  g.color('#3a3a3a'); g.add(PRIM.cyl, M(0, 0.62, -0.5, 0.12, 0, 0, 0.03, 1.0, 0.03));
+  g.color('#19c3b0'); g.add(PRIM.box, M(0, 1.12, -0.56, 0, 0, 0, 0.55, 0.05, 0.05));
+  g.color('#fff6c8'); g.add(PRIM.box, M(0, 0.95, -0.6, 0, 0, 0, 0.12, 0.08, 0.04));
+  SCOOTER = g.build();
+  return SCOOTER;
+}
+// Capitombolo: u da 0 a 1 (circa 1,2 s). Volo in avanti, capriola raccolta, accosciato, di nuovo in piedi.
+// La rotazione della capriola è sul corpo (r.body), con il perno al centro della "palla".
+const sm = (a, b, v) => { const x = Math.min(1, Math.max(0, (v - a) / (b - a))); return x * x * (3 - 2 * x); };
+const lerp3 = (a, b, k) => a + (b - a) * k;
+// altezza del bacino (nella scala delle pose) con le suole a terra, date le pieghe di anca e ginocchio
+const TL1 = 0.36, TL2 = 0.43, THK = 0.79 / 0.92;
+const plantH = (a, k) => (TL1 * Math.cos(a) + TL2 * Math.cos(a + k) + 0.015) / THK;
+// pose chiave del capitombolo: in piedi, tuffo, palla, accosciato, di nuovo in piedi
+const TUMBLE_KEYS = {
+  st0: { hip: 0.1, kn: -0.15, tor: -0.15, head: 0.05, sh: 0.4, el: 0.5, spr: -0.2 },
+  dive: { hip: -0.35, kn: -0.5, tor: -0.45, head: 0.4, sh: 2.4, el: 0.25, spr: -0.35 },
+  ball: { hip: 2.2, kn: -2.5, tor: -1.0, head: -0.7, sh: 1.15, el: 1.95, spr: -0.12 },
+  land: { hip: 1.85, kn: -2.3, tor: -0.55, head: 0.15, sh: 1.25, el: 0.45, spr: -0.55 },
+  st1: { hip: 0.12, kn: -0.2, tor: -0.18, head: 0.05, sh: 0.45, el: 0.6, spr: -0.18 },
+};
+const _tk = { hip: 0, kn: 0, tor: 0, head: 0, sh: 0, el: 0, spr: 0 };
+export function poseTumble(r, u) {
+  resetPose(r);
+  const a1 = sm(0, 0.1, u), a2 = sm(0.08, 0.17, u), a3 = sm(0.44, 0.58, u), a4 = sm(0.64, 0.98, u);
+  const K = TUMBLE_KEYS;
+  for (const k in _tk) _tk[k] = lerp3(lerp3(lerp3(lerp3(K.st0[k], K.dive[k], a1), K.ball[k], a2), K.land[k], a3), K.st1[k], a4);
+  // capriola: il tuffo inclina il corpo, poi un giro intero che finisce prima di toccare terra coi piedi
+  const ang = u < 0.1 ? 0.9 * a1 : u < 0.52 ? 0.9 + (Math.PI * 2 - 0.9) * sm(0.1, 0.52, u) : 0;
+  // perno: al centro della palla; nella seconda metà del giro rotola sulla schiena, più bassa
+  const cy = lerp3(0.85, 0.45, a2) - 0.19 * sm(Math.PI * 0.95, Math.PI * 1.6, ang);
+  r.body.rotation.x = -ang;
+  r.body.position.set(0, cy * (1 - Math.cos(ang)), cy * Math.sin(ang));
+  // bacino: al centro della palla durante il giro, poi con i piedi piantati mentre si rialza
+  const rollY = lerp3(lerp3(0.92, 0.84, a1), 0.5, a2);
+  r.hips.position.y = lerp3(rollY, plantH(_tk.hip, _tk.kn), a3);
+  r.hipL.rotation.x = _tk.hip + 0.06; r.hipR.rotation.x = _tk.hip - 0.06;
+  r.knL.rotation.x = _tk.kn; r.knR.rotation.x = _tk.kn;
+  r.torso.rotation.x = _tk.tor; r.head.rotation.x = _tk.head;
+  r.shL.rotation.set(_tk.sh, 0, _tk.spr); r.shR.rotation.set(_tk.sh, 0, -_tk.spr);
+  r.elL.rotation.x = _tk.el; r.elR.rotation.x = _tk.el;
+}
+// quanto sta sopra (positivo) o sotto (negativo) il terreno il punto più basso del corpo, rispetto ai piedi della rig:
+// testa, petto, schiena (zaini), bacino, ginocchia, suole e mani come sfere. Serve al capitombolo per rotolare a terra.
+const GAP_PTS = [['head', 0, 0.17, 0, 0.17], ['torso', 0, 0.3, 0.02, 0.2], ['torso', 0, 0.3, 0.2, 0.13], ['hips', 0, 0, 0, 0.13],
+  ['knL', 0, 0, 0, 0.07], ['knR', 0, 0, 0, 0.07], ['knL', 0, -0.38, -0.04, 0.06], ['knR', 0, -0.38, -0.04, 0.06], ['elL', 0, -0.25, 0, 0.05], ['elR', 0, -0.25, 0, 0.05]];
+const _gp = new THREE.Vector3(), _gr = new THREE.Vector3();
+export function groundGap(r) {
+  r.root.parent.updateMatrixWorld(true);
+  r.root.getWorldPosition(_gr);
+  let lo = Infinity;
+  for (const [k, x, y, z, rad] of GAP_PTS) { _gp.set(x, y, z); r[k].localToWorld(_gp); lo = Math.min(lo, _gp.y - rad - _gr.y); }
+  return lo;
+}
+// il maranza scappa sul tuo monopattino: si gira a guardarti e sventola il coltello
+export function poseThiefRide(r, t) {
+  poseRide(r, t);
+  r.torso.rotation.y = 0.55; r.head.rotation.set(0.15, 1.05, 0.1);
+  r.shR.rotation.set(2.75 + Math.sin(t * 9) * 0.25, 0, 0.35); r.elR.rotation.x = 0.35 + Math.sin(t * 9) * 0.2;
+}
+// arraffa: si sporge con le braccia avanti, mani aperte
+export function poseGrab(r, k) {
+  resetPose(r);
+  r.hips.position.y = 0.86;
+  r.torso.rotation.x = -0.35 * k; r.head.rotation.x = 0.1;
+  r.shL.rotation.set(1.5 * k + 0.3, 0, -0.25); r.shR.rotation.set(1.55 * k + 0.3, 0, 0.25);
+  r.elL.rotation.x = 0.35; r.elR.rotation.x = 0.35;
+  r.hipL.rotation.x = 0.35 * k; r.knL.rotation.x = -0.45 * k; r.hipR.rotation.x = -0.2 * k; r.knR.rotation.x = -0.2;
+}
+// volo all'indietro dopo il colpo: braccia e gambe all'aria
+export function poseFlung(r, t) {
+  resetPose(r);
+  r.hips.position.y = 0.9;
+  r.torso.rotation.x = 0.35; r.head.rotation.set(0.55, Math.sin(t * 11) * 0.2, 0);
+  r.shL.rotation.set(2.4 + Math.sin(t * 13) * 0.4, 0, -1.0); r.shR.rotation.set(2.2 + Math.cos(t * 12) * 0.4, 0, 1.1);
+  r.elL.rotation.x = 0.5; r.elR.rotation.x = 0.7;
+  r.hipL.rotation.set(0.9 + Math.sin(t * 10) * 0.35, 0, -0.25); r.knL.rotation.x = -1.2;
+  r.hipR.rotation.set(0.4 + Math.cos(t * 9) * 0.35, 0, 0.3); r.knR.rotation.x = -0.6;
+}
 export function poseRide(r, t) {
   resetPose(r);
   r.hips.position.y = 0.86;

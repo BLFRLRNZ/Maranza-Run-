@@ -4,7 +4,7 @@ import { MAT } from './materials.js';
 import { SIGN, signUV } from './textures.js';
 import { LANE_W, HW, CURB } from './config.js';
 import { rand, pick, chance, weighted } from './util.js';
-import { makeRig, POOL, poseDance, poseFilm, poseIdle, poseFall, poseAngry, poseKnifeReady, poseLeap, poseStab, poseGuard, poseSalute, poseClap, poseShock, makeKnife, makeSelfieStick, makePigeon, updatePigeon, flyPigeon, makeShadow } from './characters.js';
+import { makeRig, POOL, poseDance, poseFilm, poseIdle, poseFall, poseAngry, poseKnifeReady, poseLeap, poseStab, poseGuard, poseSalute, poseClap, poseShock, makeKnife, makeSelfieStick, makePigeon, updatePigeon, flyPigeon, makeShadow, scooterGeo, poseThiefRide, poseGrab, poseFlung, poseKO, resetPose } from './characters.js';
 import { Buckets, METRO_H, stopSign } from './city.js';
 import { playClip } from './mocap.js';
 import { buildTram } from './tram.js';
@@ -299,7 +299,7 @@ export function mkAgguato(s, side) {
   if (side < 0) k.rotation.y = Math.PI;
   ob.mesh.add(k);
   const r = makeRig(pick(POOL.lama));
-  const kn = makeKnife(); kn.position.y = r.fistDY || 0; r.elR.add(kn);
+  const kn = makeKnife(); kn.position.y = r.fistDY || 0; r.elR.add(kn); ob.knife = kn;
   r.root.add(makeShadow(0.9));
   ob.rigs = [r];
   ob.hideX = side * (CURB + 0.85); ob.hideS = s + EDI.len + 0.55;
@@ -469,6 +469,9 @@ export function updateObstacle(ob, dt, t, ctx) {
     }
   } else if (ob.kind === 'agguato') {
     const r = ob.rigs[0], R = r.root;
+    if (ob.steal) { thiefRide(ob, r, R, dt, t, ctx); return; }
+    if (ob.rob) { thiefRun(ob, r, R, dt, t, ctx); return; }
+    if (ob.strike) { thiefFly(ob, r, R, dt, t, ctx); return; }
     if (ob.knocked) { poseFall(r, 0.5); return; }
     if (ob.tau < 0) {
       playClip(r, 'idle', t + ob.s, (Math.floor(ob.s) & 1) === 1);
@@ -519,6 +522,108 @@ export function updateObstacle(ob, dt, t, ctx) {
     }
     if (ob.flown) for (const p of ob.birds) if (p.life > 3) p.root.visible = false;
   }
+}
+// ---------- Il maranza col coltello dopo che l'hai investito ----------
+const sstep01 = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+// sparisce lontano (o prima del fondo della via): la nebbia e la curvatura del mondo lo nascondono già
+const goneFar = (s, ctx) => s - ctx.ps > 58 || (ctx.len && s > ctx.len - 3);
+// ti ha fatto cadere: il tuo monopattino scivola fino a lui, ci salta sopra e ti supera
+function thiefRide(ob, r, R, dt, t, ctx) {
+  if (!ob.st) {
+    const sc = new THREE.Mesh(scooterGeo(), MAT.prop); sc.castShadow = true; ob.mesh.add(sc);
+    // l'urto lo butta di lato (nella corsia accanto, o sul marciapiede): così non ti copre mentre ti superano
+    const x0 = R.position.x, tx = Math.abs(x0) < 0.4 ? ob.side * LANE_W : x0 + Math.sign(x0) * 1.5;
+    ob.st = { t: 0, s: ob.sLand, x0, x: tx, v: 0, sc, s0: Math.min(ctx.ps, ob.sLand - 0.6) };
+  }
+  const S = ob.st; S.t += dt;
+  if (S.gone) return;
+  const k = S.t;
+  if (k < 0.3) {
+    // barcolla di lato; il monopattino, libero, gli scivola tra i piedi
+    const e = sstep01(k / 0.3);
+    R.position.set(S.x0 + (S.x - S.x0) * e, Math.sin(Math.PI * e) * 0.15, -(S.s + 0.6 * e)); R.rotation.set(0, Math.PI - ob.side * 0.6 * e, 0);
+    poseGrab(r, 0.3); r.torso.rotation.set(0.3 * e, 0, -ob.side * 0.3 * Math.sin(Math.PI * e)); r.head.rotation.x = 0.35 * e;
+    S.sc.position.set(S.x0 + (S.x - S.x0) * e, 0, -(S.s0 + (S.s + 0.6 - S.s0) * e)); S.sc.rotation.set(0, ob.side * 0.5 * Math.sin(Math.PI * e), 0);
+  } else if (k < 0.56) {
+    // ci salta sopra girandosi in avanti
+    const e = sstep01((k - 0.3) / 0.26);
+    R.position.set(S.x, Math.sin(Math.PI * e) * 0.42 + 0.17 * e, -(S.s + 0.6)); R.rotation.set(0, (Math.PI - ob.side * 0.6) * (1 - e), 0);
+    poseLeap(r);
+    S.sc.position.set(S.x, 0, -(S.s + 0.6)); S.sc.rotation.set(0, 0, 0);
+  } else {
+    // via: accelera, ti supera e ti saluta col coltello in mano
+    if (!S.v) { S.v = 3; S.s += 0.6; }
+    S.v = Math.min(ctx.v + 9, S.v + dt * 16);
+    S.s += S.v * dt;
+    R.position.set(S.x, 0.17, -S.s); R.rotation.set(0, 0, 0);
+    poseThiefRide(r, t);
+    S.sc.position.set(S.x, 0, -S.s);
+    if (goneFar(S.s, ctx)) { S.gone = true; R.visible = false; S.sc.visible = false; }
+  }
+}
+// ti ha svuotato le tasche: arraffa le monete scansandosi di lato mentre passi, poi scappa lungo il marciapiede
+// più veloce di te (ti supera e lo vedi andare via col pugno pieno)
+function thiefRun(ob, r, R, dt, t, ctx) {
+  if (!ob.rb) {
+    const x0 = R.position.x, xs = Math.max(-CURB + 0.4, Math.min(CURB - 0.4, x0 + ob.side * 1.3));
+    ob.rb = { t: 0, s: ob.sLand, x0, xs, x: xs, v: 0, yaw: Math.PI };
+  }
+  const S = ob.rb; S.t += dt;
+  if (S.gone) return;
+  if (S.t < 0.4) {
+    const e = sstep01(S.t / 0.25);
+    R.position.set(S.x0 + (S.xs - S.x0) * e, 0, -S.s); R.rotation.set(0, Math.PI + ob.side * 0.5 * e, 0);
+    poseGrab(r, sstep01(S.t / 0.1) * (1 - 0.4 * sstep01((S.t - 0.25) / 0.15)));
+    return;
+  }
+  const k = S.t - 0.4, tx = ob.side * (CURB - 0.15);
+  if (!S.v) S.v = Math.max(6, ctx.v * 0.8);
+  S.v = Math.min(ctx.v + 5, S.v + dt * 20);
+  S.s += S.v * dt;
+  S.x += (tx - S.x) * (1 - Math.exp(-dt * 3));
+  // si gira (da te alla strada davanti) e corre
+  S.yaw += (Math.atan2(-(tx - S.x) * 0.3, 1) - S.yaw) * (1 - Math.exp(-dt * 10));
+  R.position.set(S.x, 0, -S.s); R.rotation.set(0, S.yaw, 0);
+  playClip(r, 'run', t * 1.2 + k);
+  // il pugno con le monete in alto
+  r.shR.rotation.set(2.75, 0, 0.3); r.elR.rotation.x = 0.35;
+  if (goneFar(S.s, ctx)) { S.gone = true; R.visible = false; }
+}
+// in salto col monopattino lo stendi: vola all'indietro facendo un giro, cade sul marciapiede e scivola
+// (in main.js tutto questo si vede al rallentatore, con la telecamera che ti gira intorno)
+const G_FLY = 28, C_H = 0.9, LIE_H = 0.2;
+function thiefFly(ob, r, R, dt, t, ctx) {
+  if (!ob.sk) {
+    const side = Math.abs(R.position.x) > 0.4 ? Math.sign(R.position.x) : ob.side;
+    const vy = 4.6, tl = (vy + Math.sqrt(vy * vy + 2 * G_FLY * (C_H - LIE_H))) / G_FLY;
+    const x0 = R.position.x, tx = side * (CURB + 0.85);
+    ob.sk = { t: 0, x: x0, h: C_H, s: ob.sLand, vx: (tx - x0) / tl, vy, vs: Math.max(9, ctx.v * 0.82), rot: 0, wr: -(Math.PI * 2 + 1.5) / tl };
+    // il coltello gli scappa di mano e vola per conto suo
+    if (ob.knife) {
+      ob.knife.removeFromParent(); ob.mesh.add(ob.knife);
+      ob.kn = { x: x0, y: 1.3, s: ob.sLand, vx: -side * 1.6, vy: 6.5, vs: ob.sk.vs * 1.15, a: 0 };
+    }
+  }
+  const K = ob.sk; K.t += dt;
+  if (!K.landed) {
+    K.vy -= G_FLY * dt; K.h += K.vy * dt; K.x += K.vx * dt; K.s += K.vs * dt; K.rot += K.wr * dt;
+    if (K.h <= LIE_H && K.vy < 0) { K.landed = true; ctx.events.push({ type: 'strikeLand', ob, x: K.x, s: K.s }); }
+    // perno al centro del corpo: la rotazione (attorno all'asse x del mondo) non lo fa girare intorno ai piedi
+    R.rotation.set(K.rot, Math.PI, 0);
+    R.position.set(K.x, K.h - C_H * Math.cos(K.rot), -K.s - C_H * Math.sin(K.rot));
+    poseFlung(r, t);
+  } else {
+    K.vs = Math.max(0, K.vs - 16 * dt); K.s += K.vs * dt; K.vx *= Math.exp(-dt * 5); K.x += K.vx * dt * 0.25;
+    // steso sulla schiena: i piedi stanno indietro rispetto al centro del corpo (la testa va avanti)
+    R.rotation.set(0, Math.PI, 0); R.position.set(K.x, 0, -(K.s - 0.75));
+    poseKO(r, t);
+  }
+  const kn = ob.kn;
+  if (kn && !kn.done) {
+    kn.vy -= G_FLY * dt; kn.y += kn.vy * dt; kn.x += kn.vx * dt; kn.s += kn.vs * dt; kn.a += dt * 17;
+    if (kn.y <= 0.04 && kn.vy < 0) { kn.y = 0.04; kn.done = true; kn.a = Math.PI / 2; }
+    ob.knife.position.set(kn.x, kn.y, -kn.s); ob.knife.rotation.set(kn.a, 0.6, kn.done ? Math.PI / 2 : 0);
+  } else if (kn) { kn.vs = Math.max(0, kn.vs - 20 * dt); kn.s += kn.vs * dt; ob.knife.position.z = -kn.s; }
 }
 export function knock(ob, speed) {
   // i soldati non volano via: fanno un salto per lo spavento
