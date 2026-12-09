@@ -1,7 +1,7 @@
 import { shadowize } from './materials.js';
 import * as THREE from 'three';
 import { CHASE_FAR, CHASE_NEAR, JUMP_V, GRAVITY } from './config.js';
-import { makeRig, POOL, poseRun, poseAngry, posePoint, poseIdle, poseDance, makeShadow, poseJumpArc, landImpact, Blend } from './characters.js';
+import { makeRig, POOL, poseRun, poseAngry, posePoint, poseIdle, poseDance, makeShadow, poseJumpArc, landImpact, runLead, runLand, Blend } from './characters.js';
 import { damp, pick } from './util.js';
 
 // I maranza seguono la scia del giocatore
@@ -29,7 +29,7 @@ export class Chase {
     this.voices = specs.map((sp) => sp.voice || null);
     for (const sp of specs) {
       const r = makeRig(sp); shadowize(r.root); this.scene.add(r.root); this.rigs.push(r);
-      r.anim = new Blend(); r.jPrev = 0; r.landT = 9; r.jt = 0; r.lead = 0;
+      r.anim = new Blend(); r.jPrev = 0; r.landT = 9; r.jt = 0; r.lead = 0; r.seed = this.rigs.length * 3.7;
       const sh = makeShadow(0.95); this.scene.add(sh); this.shadows.push(sh);
     }
   }
@@ -100,10 +100,10 @@ export class Chase {
       const A = r.anim, j = p.j || 0, up = j >= r.jPrev; r.jPrev = j;
       if (this.closing && this.gap < 1.4) { A.go(r, 'angry', 0.2); poseAngry(r, t + i); }
       else if (j > 0.05) {
-        if (A.key !== 'air') { r.jt = 0; r.lead = Math.sin(r.ph + i * 1.3) > 0 ? 0 : 1; }
+        if (A.key !== 'air') { r.jt = 0; r.lead = runLead(r.ph + i * 1.3); }
         r.jt += dt; A.go(r, 'air', 0.1); poseJumpArc(r, jumpP(j, up), r.jt, r.lead);
       } else {
-        if (A.key === 'air') { r.landT = 0; r.ph = (r.lead ? Math.PI * 1.5 : Math.PI * 0.5) - 0.3 - i * 1.3; }
+        if (A.key === 'air') { r.landT = 0; r.ph = runLand(r.lead) - i * 1.3; }
         A.go(r, 'run', A.key === 'intro' ? 0.45 : A.key === 'air' ? 0.15 : 0.2);
         r.ph += dt * (Math.min(speed, 22) * 0.6 + 2); poseRun(r, r.ph + i * 1.3);
       }

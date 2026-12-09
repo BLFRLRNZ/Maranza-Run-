@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LANE_W, HW, SPEED_START, SPEED_MAX, ACCEL, GRAVITY, JUMP_V, SLIDE_TIME, PH, PH_SLIDE, PW, PD, FWD, yawOf, THREAT_TIME, stairOff } from './config.js';
-import { makeRig, makeShadow, poseRun, poseJumpArc, poseSlide, poseStumble, poseFall, poseIdle, poseRide, poseScared, resetPose, makePhone, poseKO, landImpact, Blend, capturePose, applyPose, mixPose, POSE_LEN } from './characters.js';
+import { makeRig, makeShadow, poseRun, poseJumpArc, poseSlide, poseStumble, poseFall, poseIdle, poseRide, poseScared, resetPose, makePhone, poseKO, landImpact, runLead, runLand, Blend, capturePose, applyPose, mixPose, POSE_LEN } from './characters.js';
 import { knock } from './obstacles.js';
 import { MAT } from './materials.js';
 import { SIGN, signUV } from './textures.js';
@@ -114,8 +114,8 @@ export class Player {
     }
   }
   // stacca la gamba che è già davanti; all'atterraggio la corsa riparte da quella
-  takeoff() { this.airT = 0; this.jLead = Math.sin(this.ph) > 0 ? 0 : 1; }
-  landed() { this.landT = 0; this.ph = this.jLead ? Math.PI * 1.5 - 0.3 : Math.PI * 0.5 - 0.3; }
+  takeoff() { this.airT = 0; this.jLead = runLead(this.ph); }
+  landed() { this.landT = 0; this.ph = runLand(this.jLead); }
   gapAt(seg, s) {
     for (const ob of seg.obs) if (ob.gap) { const b = ob.boxes[0]; if (s > b.s0 && s < b.s1) return ob; }
     return null;
@@ -298,7 +298,7 @@ export class Player {
       // l'inciampo entra ed esce morbido sopra la posa
       if (this.stumbleT > 0) {
         const w = Math.sqrt(Math.max(0, Math.sin(Math.PI * (1 - this.stumbleT / 0.45))));
-        capturePose(r, _sa); poseStumble(r, t); capturePose(r, _sb); applyPose(r, mixPose(_sa, _sb, w));
+        capturePose(r, _sa); poseStumble(r, 1 - this.stumbleT / 0.45); capturePose(r, _sb); applyPose(r, mixPose(_sa, _sb, w));
       }
       A.end(r, dt);
       // atterraggio: si somma dopo la dissolvenza, così si sente tutto il peso
