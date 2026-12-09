@@ -1,7 +1,10 @@
 import { shadowize } from './materials.js';
 import * as THREE from 'three';
 import { CHASE_FAR, CHASE_NEAR, JUMP_V, GRAVITY } from './config.js';
-import { makeRig, POOL, poseRun, poseAngry, posePoint, poseIdle, poseDance, makeShadow, poseJumpArc, landImpact, runLead, runLand, Blend } from './characters.js';
+import { makeRig, POOL, poseAngry, posePoint, poseIdle, poseDance, makeShadow, landImpact, Blend } from './characters.js';
+import { CLIP, sampleClip, applyClip, bestPhase } from './mocap.js';
+const RUNS = ['run2', 'run', 'run2'];
+const _cv = new Float32Array(28), _ca = new Float32Array(28), _cb = new Float32Array(28);
 import { damp, pick } from './util.js';
 
 // I maranza seguono la scia del giocatore
@@ -29,7 +32,7 @@ export class Chase {
     this.voices = specs.map((sp) => sp.voice || null);
     for (const sp of specs) {
       const r = makeRig(sp); shadowize(r.root); this.scene.add(r.root); this.rigs.push(r);
-      r.anim = new Blend(); r.jPrev = 0; r.landT = 9; r.jt = 0; r.lead = 0; r.seed = this.rigs.length * 3.7;
+      r.anim = new Blend(); r.jPrev = 0; r.landT = 9; r.rp = this.rigs.length * 0.31; r.jm = false;
       const sh = makeShadow(0.95); this.scene.add(sh); this.shadows.push(sh);
     }
   }
@@ -96,16 +99,23 @@ export class Chase {
       if (this.blend > 0) { let k = 1 - this.blend / 0.7; k = k * k * (3 - 2 * k); r.root.position.lerpVectors(this.from[i], r.root.position, k); }
       r.root.rotation.y = p.yaw;
       r.root.visible = !this.hidden && (this.gap < CHASE_FAR - 1.5 || this.closing);
-      // saltano dove hai saltato tu: stessa posa del salto, con le braccia che girano
+      // corrono e saltano con movimenti registrati; ognuno ha la sua corsa e il suo passo
       const A = r.anim, j = p.j || 0, up = j >= r.jPrev; r.jPrev = j;
-      if (this.closing && this.gap < 1.4) { A.go(r, 'angry', 0.2); poseAngry(r, t + i); }
+      const run = RUNS[i % RUNS.length], mir = i === 2;
+      if (this.closing && this.gap < 1.4) { A.go(r, 'angry', 0.25); applyClip(r, sampleClip('argue', t + i * 1.7, _cv, i === 1)); }
       else if (j > 0.05) {
-        if (A.key !== 'air') { r.jt = 0; r.lead = runLead(r.ph + i * 1.3); }
-        r.jt += dt; A.go(r, 'air', 0.1); poseJumpArc(r, jumpP(j, up), r.jt, r.lead);
+        const J = CLIP.jump;
+        if (A.key !== 'air') {
+          const v = sampleClip(run, r.rp * CLIP[run].dur, _cv, mir), a = sampleClip('jump', J.off, _ca), b = sampleClip('jump', J.off, _cb, true);
+          let da = 0, db = 0; for (let k = 6; k < 22; k++) { da += (a[k] - v[k]) ** 2; db += (b[k] - v[k]) ** 2; }
+          r.jm = db < da;
+        }
+        A.go(r, 'air', 0.1); applyClip(r, sampleClip('jump', J.off + jumpP(j, up) * (J.land - J.off), _cv, r.jm));
       } else {
-        if (A.key === 'air') { r.landT = 0; r.ph = runLand(r.lead) - i * 1.3; }
+        if (A.key === 'air') { r.landT = 0; const J = CLIP.jump; r.rp = bestPhase(run, sampleClip('jump', J.land, _cv, r.jm), mir); }
         A.go(r, 'run', A.key === 'intro' ? 0.45 : A.key === 'air' ? 0.15 : 0.2);
-        r.ph += dt * (Math.min(speed, 22) * 0.6 + 2); poseRun(r, r.ph + i * 1.3);
+        r.rp = (r.rp + dt * (Math.min(speed, 22) * 0.6 + 2) * (1 + 0.04 * i) / (Math.PI * 2)) % 1;
+        applyClip(r, sampleClip(run, r.rp * CLIP[run].dur, _cv, mir));
       }
       A.end(r, dt);
       r.landT += dt;

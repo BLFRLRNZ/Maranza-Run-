@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { LANE_W, HW, SPEED_START, SPEED_MAX, ACCEL, GRAVITY, JUMP_V, SLIDE_TIME, PH, PH_SLIDE, PW, PD, FWD, yawOf, THREAT_TIME, stairOff } from './config.js';
-import { makeRig, makeShadow, poseRun, poseJumpArc, poseSlide, poseStumble, poseFall, poseIdle, poseRide, poseScared, resetPose, makePhone, poseKO, landImpact, runLead, runLand, Blend, capturePose, applyPose, mixPose, POSE_LEN } from './characters.js';
+import { makeRig, makeShadow, poseSlide, poseStumble, poseFall, poseIdle, poseRide, poseScared, resetPose, makePhone, poseKO, landImpact, Blend, capturePose, applyPose, mixPose, POSE_LEN } from './characters.js';
 import { knock } from './obstacles.js';
 import { MAT } from './materials.js';
 import { SIGN, signUV } from './textures.js';
 import { GeoBuilder, M, PRIM } from './geo.js';
 import { damp, lerpAngle, clamp } from './util.js';
+import { CLIP, sampleClip, applyClip, bestPhase } from './mocap.js';
 
 const _sa = new Float32Array(POSE_LEN), _sb = new Float32Array(POSE_LEN);
+const _ra = new Float32Array(28), _rb = new Float32Array(28), _rc = new Float32Array(28);
 // durata della dissolvenza quando si torna a correre, a seconda di dove si arriva
 const TO_RUN = { air: 0.15, slide: 0.24, ride: 0.25, intro: 0.4 };
 
@@ -79,7 +81,7 @@ export class Player {
     this.yaw = yawOf(seg.dir); this.alive = true; this.dead = null; this.deadT = 0;
     this.stumbleT = 0; this.threat = 0;
     this.turbo = 0; this.shieldT = 0; this.magnet = 0; this.grace = 0;
-    this.ph = 0; this.prevS = 0; this.prevX = 0; this.clean = 0;
+    this.ph = 0; this.rp = 0; this.jMirror = false; this.prevS = 0; this.prevX = 0; this.clean = 0;
     this.locked = false; this.hidden = false; this.ko = false;
     this.anim.reset(); this.jp = 0; this.airT = 0; this.jLead = 0; this.landT = 9;
     this.computeWorld();
@@ -114,8 +116,20 @@ export class Player {
     }
   }
   // stacca la gamba che è già davanti; all'atterraggio la corsa riparte da quella
-  takeoff() { this.airT = 0; this.jLead = runLead(this.ph); }
-  landed() { this.landT = 0; this.ph = runLand(this.jLead); }
+  // stacco: la clip del salto (registrata) parte specchiata o no, a seconda di quale gamba è avanti nella corsa
+  takeoff() {
+    this.airT = 0;
+    const run = sampleClip('run', this.rp * CLIP.run.dur, _ra), J = CLIP.jump;
+    const a = sampleClip('jump', J.off, _rb), b = sampleClip('jump', J.off, _rc, true);
+    let da = 0, db = 0; for (let k = 6; k < 22; k++) { da += (a[k] - run[k]) ** 2; db += (b[k] - run[k]) ** 2; }
+    this.jMirror = db < da;
+  }
+  // atterraggio: la corsa riparte dal punto del ciclo più simile alla posa con cui tocca terra
+  landed() {
+    this.landT = 0;
+    const J = CLIP.jump, v = sampleClip('jump', J.land, _ra, this.jMirror);
+    this.rp = bestPhase('run', v);
+  }
   gapAt(seg, s) {
     for (const ob of seg.obs) if (ob.gap) { const b = ob.boxes[0]; if (s > b.s0 && s < b.s1) return ob; }
     return null;
@@ -287,10 +301,14 @@ export class Player {
         const target = clamp((JUMP_V - this.vy) / (2 * JUMP_V), 0, 1.2);
         this.jp = A.key === 'air' ? damp(this.jp, target, 16, dt) : target;
         this.airT += dt;
-        A.go(r, 'air', 0.11); poseJumpArc(r, this.jp, this.airT, this.jLead);
+        // salto registrato: la parte in volo della clip segue la parabola del gioco
+        const J = CLIP.jump;
+        A.go(r, 'air', 0.1); applyClip(r, sampleClip('jump', J.off + Math.min(this.jp, 1.15) * (J.land - J.off), _ra, this.jMirror));
       } else {
         A.go(r, 'run', TO_RUN[A.key] || 0.2);
-        this.ph += dt * (Math.min(this.speed, 22) * 0.6 + 2); poseRun(r, this.ph);
+        // corsa registrata, più veloce quando corre più forte
+        this.rp = (this.rp + dt * (Math.min(this.speed, 22) * 0.6 + 2) / (Math.PI * 2)) % 1;
+        applyClip(r, sampleClip('run', this.rp * CLIP.run.dur, _ra));
       }
       // quando cambia corsia gira un po' il corpo e la testa da quella parte
       const dx = this.lane * LANE_W - this.x;

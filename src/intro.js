@@ -1,4 +1,23 @@
-import { poseWalk, posePhoneIdle, poseShowOff, poseAdmire, poseShock, poseGasp, poseRage, poseOops, poseScared, poseAngry, posePoint, poseAfterStomp, poseGuilty, poseReady, makeDirt, flyPigeon, Blend } from './characters.js';
+import { poseReady, makeDirt, flyPigeon, Blend, nz } from './characters.js';
+import { CLIP, playClip } from './mocap.js';
+const HK = 0.79 / 0.92;   // i personaggi sono un po' più bassi della scala delle clip
+const mixRot = (o, x, y, z, w) => o.set(o.x + (x - o.x) * w, o.y + (y - o.y) * w, o.z + (z - o.z) * w);
+// telefono: la sinistra lo tiene davanti al petto, la destra scrive (se both), la testa è china sullo schermo
+function phoneHold(r, w, both) {
+  mixRot(r.shL.rotation, 0.6, -0.5, 0, w); r.elL.rotation.x += (1.5 - r.elL.rotation.x) * w;
+  if (both) { mixRot(r.shR.rotation, 0.5, 0.45, 0.05, w); r.elR.rotation.x += (1.6 - r.elR.rotation.x) * w; }
+  mixRot(r.head.rotation, -0.45, 0.06, 0, w);
+}
+// il maranza mette avanti il piede sinistro per far vedere le scarpe, girandolo piano, e lo guarda
+function footShow(r, w, T, look = true, twAmt = 1) {
+  if (w <= 0) return;
+  const tw = look ? nz(T * 0.55) * 0.28 * twAmt : 0;
+  mixRot(r.hipL.rotation, 0.5, tw, -0.05, w); r.knL.rotation.x += (-0.05 - r.knL.rotation.x) * w;
+  mixRot(r.hipR.rotation, -0.06, 0, 0.02, w); r.knR.rotation.x += (-0.16 - r.knR.rotation.x) * w;
+  r.hips.position.y += (0.895 - r.hips.position.y) * w;
+  mixRot(r.hips.rotation, 0, 0, 0, w * 0.7);
+  if (look) mixRot(r.head.rotation, -0.5, tw * 0.25, 0, w * 0.8);
+}
 import { lerp, clamp, lerpAngle } from './util.js';
 
 // Scenetta iniziale: il pestone sulle TN nuove
@@ -6,7 +25,7 @@ export const HERO0 = -6.4, STOMP_S = -2.32, WALK_V = 1.5;
 export const T_STOMP = (STOMP_S - HERO0) / WALK_V;
 // la camminata parte piano (RAMP secondi) e la fase dei passi segue la strada fatta, così i piedi non scivolano
 // e il piede destro arriva sulla scarpa proprio al pestone
-const RAMP = 0.45, PH_END = Math.PI * 5.5;
+const RAMP = 0.45;
 const walkF = (t) => (t >= RAMP ? t - RAMP / 2 : RAMP * ((t / RAMP) ** 3 - (t / RAMP) ** 4 / 2));
 const walkK = (t) => walkF(Math.min(t, T_STOMP)) / walkF(T_STOMP);
 export const T_B = 2.15, T_C = 3.55, T_SHOUT = 4.2, T_OOPS = 5.1, T_M3 = 5.55, T_D = 5.9, T_END = 6.9;
@@ -94,7 +113,7 @@ export class Intro {
     this.t += dt * (1 - 0.7 * ease(Math.min(kin, kout)));
     const t = this.t;
     const hit = (k, at) => prev < at && t >= at && !this.ev[k] && (this.ev[k] = true);
-    if (t < T_STOMP) { const a = Math.floor((PH_END * walkK(prev)) / Math.PI), b = Math.floor((PH_END * walkK(t)) / Math.PI); if (b > a) fx('step'); }
+    if (t < T_STOMP) { const cyc = (x) => (STOMP_S - HERO0) * (walkK(x) - 1) / (CLIP.walk.stride * HK); if (Math.floor(2 * cyc(t)) > Math.floor(2 * cyc(prev))) fx('step'); }
     if (hit('stomp', T_STOMP)) { this.dirt.visible = true; this.shake = 0.12; fx('stomp'); }
     if (hit('scratch', T_STOMP + 0.32)) fx('scratch');
     if (hit('shout', T_SHOUT)) { this.shake = 0.18; fx('shout'); const d = this.seg0 && this.seg0.decor; if (d && !d.flown) { d.flown = true; for (const p of d.birds) flyPigeon(p, (Math.random() - 0.5) * 2, 1.5); } }
@@ -107,68 +126,92 @@ export class Intro {
   pose(t, T, dt = 0) {
     const pl = this.player, rigs = this.chase.rigs, hr = pl.rig;
     for (const r of [hr, ...rigs]) if (!r.anim) r.anim = new Blend();
-    let hs, hy = 0, yaw = 0;
+    let hs, hy = 0, yaw = 0, ox = 0, oz = 0;
     const yawLead = face(HERO_X, HERO_Z, LEAD.x, LEAD.z);
     const k01 = (a, b) => ease(clamp((t - a) / (b - a), 0, 1));
-    // il protagonista
-    const A = hr.anim;
-    if (!this.active && t === 0) { hs = HERO0; A.go(hr, 'idle', 0.3); posePhoneIdle(hr, T); }
+    const toHero = (x, z) => face(x, z, HERO_X, HERO_Z);
+    // ---- il protagonista: movimenti registrati, col telefono in mano ----
+    const A = hr.anim, W = CLIP.walk;
+    if (!this.active && t === 0) { hs = HERO0; A.go(hr, 'idle', 0.3); playClip(hr, 'idle', T); phoneHold(hr, 1, true); }
     else if (t < T_STOMP) {
       const k = walkK(t);
       hs = HERO0 + (STOMP_S - HERO0) * k;
-      A.go(hr, 'walk', 0.35); poseWalk(hr, PH_END * k, true, Math.min(1, 0.45 + t / RAMP));
+      // la camminata segue la strada fatta (niente piedi che scivolano) e il destro appoggia sulla scarpa al pestone
+      A.go(hr, 'walk', 0.4); playClip(hr, 'walk', (W.contact + (STOMP_S - HERO0) * (k - 1) / (W.stride * HK)) * W.dur);
+      phoneHold(hr, 1, false);
     } else {
       hs = STOMP_S;
       const lift = k01(T_STOMP + 0.5, T_STOMP + 1.0);
-      if (t < T_C) { A.go(hr, 'stomp', 0.1); poseAfterStomp(hr, T, k01(T_STOMP + 0.12, T_STOMP + 0.45), lift); hy = 0.06 * (1 - lift); }
-      else if (t < T_OOPS) {
-        A.go(hr, 'guilty', 0.4); poseGuilty(hr, T);
-        // gira la testa verso il maranza e, quando urla, sobbalza
-        hr.head.rotation.y -= 0.65 * k01(T_C, T_C + 0.5);
+      if (t < T_C) {
+        A.go(hr, 'stomp', 0.08); playClip(hr, 'walk', W.contact * W.dur); phoneHold(hr, 1, false);
+        // guarda giù (prima la testa, poi il busto) e tira su piano il piede
+        const look = k01(T_STOMP + 0.12, T_STOMP + 0.5), up = Math.sin(Math.PI * lift);
+        hr.head.rotation.x -= 0.32 * look; hr.torso.rotation.x -= 0.1 * k01(T_STOMP + 0.2, T_STOMP + 0.6);
+        hr.hipR.rotation.x = lerp(hr.hipR.rotation.x, 0, lift) + 0.5 * up; hr.knR.rotation.x = lerp(hr.knR.rotation.x, -0.05, lift) - 1.0 * up;
+        hr.hipL.rotation.x = lerp(hr.hipL.rotation.x, 0, lift);
+        hy = 0.06 * (1 - lift);
+      } else if (t < T_OOPS) {
+        A.go(hr, 'guilty', 0.45); playClip(hr, 'idle', T + 2.2);
+        // gira la testa verso il maranza e, quando urla, sussulta
+        hr.head.rotation.y -= 0.6 * k01(T_C, T_C + 0.6);
         const fl = t - T_SHOUT;
         if (fl > 0) { const b = Math.exp(-fl * 3) * Math.min(1, fl / 0.08); hr.torso.rotation.x += 0.12 * b; hr.head.rotation.x += 0.08 * b; hr.shL.rotation.z -= 0.2 * b; hr.shR.rotation.z += 0.2 * b; }
-      } else if (t < T_OOPS + 0.7) { A.go(hr, 'oops', 0.25); poseOops(hr, t - T_OOPS); yaw = lerpAngle(0, yawLead, k01(T_OOPS, T_OOPS + 0.3)); }
-      else if (t < T_END - 0.55) { A.go(hr, 'scared', 0.22); poseScared(hr, T); yaw = lerpAngle(yawLead, 0, k01(T_OOPS + 0.7, T_OOPS + 1.15)); }
-      else { A.go(hr, 'ready', 0.3); poseReady(hr, T, 1); }
+      } else if (t < T_OOPS + 0.9) {
+        A.go(hr, 'oops', 0.3); const v = playClip(hr, 'shrug', t - T_OOPS + 0.1); ox = v[26]; oz = v[27];
+        yaw = lerpAngle(0, yawLead, k01(T_OOPS, T_OOPS + 0.35));
+      } else if (t < T_END - 0.55) {
+        A.go(hr, 'scared', 0.3); const v = playClip(hr, 'scared', t - T_OOPS - 0.9 + 0.2); ox = v[26] * 0.6; oz = v[27] * 0.6;
+        yaw = lerpAngle(yawLead, 0, k01(T_OOPS + 0.9, T_OOPS + 1.4));
+      } else { A.go(hr, 'ready', 0.35); poseReady(hr, T, 1); }
     }
     A.end(hr, dt);
     const a = dt > 0 ? 1 - Math.exp(-dt * 14) : 1;
     this.hy += (hy - this.hy) * a;
-    pl.stage(hs, HERO_X, this.hy, yaw);
-    // il maranza con le TN nuove
+    // lo spostamento della clip (un passo indietro, ecc.) torna a zero prima di partire
+    this.hox = lerp(this.hox || 0, ox, a); this.hoz = lerp(this.hoz || 0, oz, a);
+    pl.stage(hs - (this.hoz * Math.cos(yaw) - this.hox * Math.sin(yaw)), HERO_X + this.hox * Math.cos(yaw) + this.hoz * Math.sin(yaw), this.hy, yaw);
+    // ---- il maranza con le TN nuove ----
     const L = rigs[0], AL = L.anim;
-    let ly = Math.PI / 2;
-    const toHero = (x, z) => face(x, z, HERO_X, HERO_Z);
+    let ly = Math.PI / 2, lox = 0, loz = 0;
     if (t < T_STOMP) {
-      AL.go(L, 'show', 0.3);
-      if (!this.active) poseShowOff(L, T, footCycle(T), 1);
-      else poseShowOff(L, T, lerp(this.foot0 ?? 1, 1, ease(clamp(t / 0.6, 0, 1))), 1 - ease(clamp((t - T_STOMP + 0.9) / 0.6, 0, 1)));
+      // si vanta con gli amici gesticolando; ogni tanto mette avanti il piede per far vedere le scarpe
+      AL.go(L, 'brag', 0.3); playClip(L, 'brag', T);
+      if (!this.active) footShow(L, footCycle(T), T);
+      else footShow(L, lerp(this.foot0 ?? 1, 1, ease(clamp(t / 0.6, 0, 1))), T, true, 1 - ease(clamp((t - T_STOMP + 0.9) / 0.6, 0, 1)));
+    } else if (t < T_SHOUT) {
+      // il pestone: si dispera con le mani in testa, prima fissando la scarpa sporca, poi si gira verso di lui
+      AL.go(L, 'upset', 0.15); const v = playClip(L, 'upset', t - T_STOMP + 0.1); lox = v[26] * 0.5; loz = v[27] * 0.5;
+      // il piede resta sotto quello del protagonista finché lui non lo toglie, poi lo ritira
+      footShow(L, 1 - k01(T_STOMP + 0.95, T_STOMP + 1.35), T, false);
+      const lk = 1 - k01(T_STOMP + 0.5, T_STOMP + 1.1);
+      L.head.rotation.x = lerp(L.head.rotation.x, -0.6, lk);
+      ly = lerpAngle(Math.PI / 2, toHero(LEAD.x, LEAD.z), k01(T_C, T_SHOUT));
+    } else {
+      // gli urla contro gesticolando
+      AL.go(L, 'quarrel', 0.3); const v = playClip(L, 'quarrel', t - T_SHOUT); lox = v[26] * 0.5; loz = v[27] * 0.5;
+      ly = toHero(LEAD.x, LEAD.z);
     }
-    else if (t < T_SHOUT) {
-      AL.go(L, 'shock', 0.12);
-      const k = k01(T_C + 0.25, T_SHOUT);
-      poseShock(L, T, 1 - k, t - T_STOMP);
-      // prima fissa la scarpa sporca, poi alza piano gli occhi verso chi l'ha pestata
-      L.head.rotation.x = lerp(-0.62, 0.02, k);
-      ly = lerpAngle(Math.PI / 2, toHero(LEAD.x, LEAD.z), k);
-    } else { AL.go(L, 'rage', 0.18); poseRage(L, t - T_SHOUT); ly = toHero(LEAD.x, LEAD.z); }
     AL.end(L, dt);
-    const stp = t >= T_SHOUT ? 0.1 * ease(clamp((t - T_SHOUT) / 0.35, 0, 1)) : 0;
-    this.chase.stage(0, LEAD.x - Math.sin(ly) * stp, LEAD.z - Math.cos(ly) * stp, ly, 0);
-    // i suoi amici
+    this.lox = lerp(this.lox || 0, clamp(lox, -0.25, 0.25), a); this.loz = lerp(this.loz || 0, clamp(loz, -0.25, 0.25), a);
+    this.chase.stage(0, LEAD.x + this.lox * Math.cos(ly) + this.loz * Math.sin(ly), LEAD.z - this.lox * Math.sin(ly) + this.loz * Math.cos(ly), ly, 0);
+    // ---- i suoi amici ----
     [[1, M2], [2, M3]].forEach(([i, m]) => {
-      const r = rigs[i], B = r.anim;
-      let yw = face(m.x, m.z, LEAD.x, LEAD.z), y = 0;
-      if (t < T_STOMP) { B.go(r, 'admire', 0.3); poseAdmire(r, T + i); }
-      else if (t < T_SHOUT) {
-        B.go(r, 'gasp', 0.15); poseGasp(r, T + i, t - T_STOMP - 0.06 * i);
+      const r = rigs[i], B = r.anim, mir = i === 2;
+      let yw = face(m.x, m.z, LEAD.x, LEAD.z);
+      if (t < T_STOMP) {
+        // guardano le scarpe nuove
+        B.go(r, 'look', 0.3); playClip(r, 'idle', T + 1.7 * i, mir);
+        const h = r.head.rotation; h.set(lerp(h.x, -0.4, 0.7), lerp(h.y, 0, 0.5), h.z);
+      } else if (t < T_SHOUT) {
+        // sobbalzano all'indietro
+        B.go(r, 'gasp', 0.12); playClip(r, 'scared', t - T_STOMP - 0.06 * i + 0.25, mir);
       } else {
-        yw = lerpAngle(yw, toHero(m.x, m.z), k01(T_SHOUT, T_SHOUT + 0.4));
-        if (i === 2 && t > T_M3 - 0.05 && t < T_M3 + 0.8) { B.go(r, 'point', 0.18); posePoint(r, T + i); r.head.rotation.x = 0.02; }
-        else { B.go(r, 'angry', 0.3); poseAngry(r, T + i * 0.7); }
+        // si girano verso di lui e litigano anche loro
+        yw = lerpAngle(yw, toHero(m.x, m.z), k01(T_SHOUT, T_SHOUT + 0.5));
+        B.go(r, 'argue', 0.35); playClip(r, 'argue', t - T_SHOUT + 1.0 + 1.9 * i, mir);
       }
       B.end(r, dt);
-      this.chase.stage(i, m.x, m.z, yw, y);
+      this.chase.stage(i, m.x, m.z, yw, 0);
     });
   }
   // la camera non salta mai: dal menu scivola sulla camminata, entra in primo piano sulla scarpa e poi si allarga sul gruppo

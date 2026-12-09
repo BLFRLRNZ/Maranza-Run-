@@ -6,6 +6,7 @@ import { LANE_W, HW, CURB } from './config.js';
 import { rand, pick, chance, weighted } from './util.js';
 import { makeRig, POOL, poseDance, poseFilm, poseIdle, poseFall, poseAngry, poseKnifeReady, poseLeap, poseStab, poseGuard, poseSalute, poseClap, poseShock, makeKnife, makeSelfieStick, makePigeon, updatePigeon, flyPigeon, makeShadow } from './characters.js';
 import { Buckets, METRO_H, stopSign } from './city.js';
+import { playClip } from './mocap.js';
 
 // Ostacoli: geometrie modello create una volta e riusate
 export const LX = (l) => l * LANE_W;
@@ -438,7 +439,8 @@ export function updateObstacle(ob, dt, t, ctx) {
     }
   }
   if (ob.kind === 'tiktok' && !ob.knock) poseFilm(ob.rigs[0], t + ob.s);
-  else if (ob.kind === 'viaggiatore' && !ob.knocked) poseIdle(ob.rigs[0], t + ob.s);
+  // chi aspetta sta in piedi come una persona vera (movimento registrato), ognuno col suo tempo
+  else if (ob.kind === 'viaggiatore' && !ob.knocked) playClip(ob.rigs[0], 'idle', t + ob.s, (Math.floor(ob.s) & 1) === 1);
   else if (ob.kind === 'balletto') {
     const ph = (t + ob.phase) % BEAT;
     let k;
@@ -466,7 +468,7 @@ export function updateObstacle(ob, dt, t, ctx) {
     const r = ob.rigs[0], R = r.root;
     if (ob.knocked) { poseFall(r, 0.5); return; }
     if (ob.tau < 0) {
-      poseIdle(r, t + ob.s);
+      playClip(r, 'idle', t + ob.s, (Math.floor(ob.s) & 1) === 1);
       // scatta solo nella via in cui si trova il giocatore, quando gli mancano ~1.5 s per arrivargli addosso
       if (ctx.sameSeg && ob.sLand - ctx.ps <= Math.max(1, ctx.v) * AGG.trig && ob.sLand - ctx.ps > 2) {
         ob.tau = 0; ctx.events.push({ type: 'agguato', ob });
@@ -504,7 +506,7 @@ export function updateObstacle(ob, dt, t, ctx) {
     if (!ob.spoke && ctx.sameSeg && d > 2 && d < Math.max(24, ctx.v * 1.7)) { ob.spoke = true; ctx.events.push({ type: 'soldati', ob }); }
     if (ob.knocked) { ob.kT += dt; if (ob.kT < 1.6) { poseShock(a, t); poseShock(b, t); return; } }
     if (ob.spoke && ctx.sameSeg && d > -4) { poseClap(a, t + ob.s); poseSalute(b, t); }
-    else { poseGuard(a, t + ob.s); poseGuard(b, t + ob.s + 2.1); }
+    else { playClip(a, 'idle', t + ob.s); playClip(b, 'idle', t + ob.s + 2.3, true); }
   } else if (ob.kind === 'piccioni') {
     for (const p of ob.birds) updatePigeon(p, dt);
     if (!ob.flown && ctx.sameSeg && ob.s - ctx.ps < 10 && ob.s - ctx.ps > -2) {
