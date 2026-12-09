@@ -1,11 +1,15 @@
 import * as THREE from 'three';
 import { LANE_W, HW, SPEED_START, SPEED_MAX, ACCEL, GRAVITY, JUMP_V, SLIDE_TIME, PH, PH_SLIDE, PW, PD, FWD, yawOf, THREAT_TIME, stairOff } from './config.js';
-import { makeRig, makeShadow, poseRun, poseJump, poseSlide, poseStumble, poseFall, poseIdle, poseRide, poseScared, resetPose, makePhone, poseKO, smoothRig } from './characters.js';
+import { makeRig, makeShadow, poseRun, poseJumpArc, poseSlide, poseStumble, poseFall, poseIdle, poseRide, poseScared, resetPose, makePhone, poseKO, landImpact, Blend, capturePose, applyPose, mixPose, POSE_LEN } from './characters.js';
 import { knock } from './obstacles.js';
 import { MAT } from './materials.js';
 import { SIGN, signUV } from './textures.js';
 import { GeoBuilder, M, PRIM } from './geo.js';
 import { damp, lerpAngle, clamp } from './util.js';
+
+const _sa = new Float32Array(POSE_LEN), _sb = new Float32Array(POSE_LEN);
+// durata della dissolvenza quando si torna a correre, a seconda di dove si arriva
+const TO_RUN = { air: 0.15, slide: 0.24, ride: 0.25, intro: 0.4 };
 
 function rideScooter() {
   const g = new GeoBuilder({ colors: true });
@@ -27,6 +31,7 @@ export class Player {
     this.scooter = rideScooter(); this.scooter.visible = false; this.group.add(this.scooter);
     this.rig = null;
     this.phoneMesh = makePhone();
+    this.anim = new Blend();
     this.phoneOn = false;
   }
   phone(on) {
@@ -48,6 +53,7 @@ export class Player {
     this.s = s; this.x = 0; this.y = 0; this.vy = 0; this.lane = 0; this.prevLane = 0; this.yaw = 0;
     this.prevS = s; this.prevX = 0; this.dist = 0; this.clean = 0;
     this.phone(false);
+    this.anim.key = 'intro';
   }
   setHero(spec) {
     if (this.rig) this.group.remove(this.rig.root);
@@ -74,7 +80,8 @@ export class Player {
     this.stumbleT = 0; this.threat = 0;
     this.turbo = 0; this.shieldT = 0; this.magnet = 0; this.grace = 0;
     this.ph = 0; this.prevS = 0; this.prevX = 0; this.clean = 0;
-    this.locked = false; this.hidden = false; this.ko = false; this.blendT = 0;
+    this.locked = false; this.hidden = false; this.ko = false;
+    this.anim.reset(); this.jp = 0; this.airT = 0; this.jLead = 0; this.landT = 9;
     this.computeWorld();
   }
   computeWorld() {
@@ -96,16 +103,19 @@ export class Player {
       const nl = clamp(this.lane + (t === 'L' ? -1 : 1), -1, 1);
       if (nl !== this.lane) { this.prevLane = this.lane; this.lane = nl; game.ev('lane'); }
     } else if (a === 'up') {
-      if (!this.air && !this.falling) { this.vy = JUMP_V; this.air = true; this.slide = 0; game.ev('jump'); }
+      if (!this.air && !this.falling) { this.vy = JUMP_V; this.air = true; this.slide = 0; this.takeoff(); game.ev('jump'); }
       // salto "in extremis": appena messo il piede nella buca si può ancora saltare, per un istante
       else if (this.falling && !this.fallAir && this.fallT < 0.12 && this.y > -0.3) {
-        this.falling = false; this.fallGap = null; this.vy = JUMP_V; this.air = true; this.slide = 0; game.ev('jump');
+        this.falling = false; this.fallGap = null; this.vy = JUMP_V; this.air = true; this.slide = 0; this.takeoff(); game.ev('jump');
       }
     } else if (a === 'down') {
       if (this.air) { this.vy = Math.min(this.vy, -17); this.slideQueued = true; }
       else if (!this.falling) { this.slide = SLIDE_TIME; game.ev('slide'); }
     }
   }
+  // stacca la gamba che è già davanti; all'atterraggio la corsa riparte da quella
+  takeoff() { this.airT = 0; this.jLead = Math.sin(this.ph) > 0 ? 0 : 1; }
+  landed() { this.landT = 0; this.ph = this.jLead ? Math.PI * 1.5 - 0.3 : Math.PI * 0.5 - 0.3; }
   gapAt(seg, s) {
     for (const ob of seg.obs) if (ob.gap) { const b = ob.boxes[0]; if (s > b.s0 && s < b.s1) return ob; }
     return null;
@@ -148,7 +158,7 @@ export class Player {
         if (this.y < -1.1) { this.die(gap.water ? 'conca' : 'scavo', game); return; }
       } else if (!gap && this.y <= 0) {
         this.y = 0; this.vy = 0;
-        if (this.air) { this.air = false; game.ev('land'); if (this.slideQueued) { this.slideQueued = false; this.slide = SLIDE_TIME; game.ev('slide'); } }
+        if (this.air) { this.air = false; this.landed(); game.ev('land'); if (this.slideQueued) { this.slideQueued = false; this.slide = SLIDE_TIME; game.ev('slide'); } }
       }
     }
     const seg = this.seg, toJ = seg.len - this.s;
@@ -258,24 +268,43 @@ export class Player {
     this.yaw = lerpAngle(this.yaw, yawOf(this.seg.dir), 1 - Math.exp(-dt * 14));
     this.group.position.set(this.wx, this.gy + this.y, this.wz);
     this.group.rotation.set(0, this.yaw, this.alive ? -(this.lane * LANE_W - this.x) * 0.06 : 0);
-    const r = this.rig;
+    const r = this.rig, A = this.anim;
     this.scooter.visible = this.turbo > 0 && this.alive;
+    this.landT += dt;
     if (!this.alive) {
+      A.go(r, this.ko ? 'ko' : 'dead:' + this.dead, 0.15);
       if (this.ko) poseKO(r, t);
       else if (this.dead === 'presi') poseScared(r, t);
       else if (this.dead === 'scavo' || this.dead === 'conca') { resetPose(r); r.shL.rotation.set(2.8, 0, -0.5); r.shR.rotation.set(2.8, 0, 0.5); r.hipL.rotation.x = 0.5; r.knL.rotation.x = -0.8; }
       else poseFall(r, this.deadT);
-    } else if (this.turbo > 0) { poseRide(r, t); r.root.position.y = 0.17; }
+      A.end(r, dt);
+    } else if (this.turbo > 0) { A.go(r, 'ride', 0.2); poseRide(r, t); A.end(r, dt); r.root.position.y = 0.17; }
     else {
       r.root.position.y = 0;
-      if (this.slide > 0) poseSlide(r, t);
-      else if (this.air) poseJump(r, this.vy > 0);
-      else { this.ph += dt * (Math.min(this.speed, 22) * 0.6 + 2); poseRun(r, this.ph); }
-      if (this.stumbleT > 0) poseStumble(r, t);
+      if (this.slide > 0) { A.go(r, 'slide', 0.12); poseSlide(r, t, 1 - this.slide / SLIDE_TIME); }
+      else if (this.air || this.falling) {
+        // p segue la velocità verticale: 0 allo stacco, 0.5 in cima, 1 all'atterraggio
+        const target = clamp((JUMP_V - this.vy) / (2 * JUMP_V), 0, 1.2);
+        this.jp = A.key === 'air' ? damp(this.jp, target, 16, dt) : target;
+        this.airT += dt;
+        A.go(r, 'air', 0.11); poseJumpArc(r, this.jp, this.airT, this.jLead);
+      } else {
+        A.go(r, 'run', TO_RUN[A.key] || 0.2);
+        this.ph += dt * (Math.min(this.speed, 22) * 0.6 + 2); poseRun(r, this.ph);
+      }
+      // quando cambia corsia gira un po' il corpo e la testa da quella parte
+      const dx = this.lane * LANE_W - this.x;
+      r.body.rotation.y -= dx * 0.07; r.head.rotation.y -= dx * 0.05;
+      // l'inciampo entra ed esce morbido sopra la posa
+      if (this.stumbleT > 0) {
+        const w = Math.sqrt(Math.max(0, Math.sin(Math.PI * (1 - this.stumbleT / 0.45))));
+        capturePose(r, _sa); poseStumble(r, t); capturePose(r, _sb); applyPose(r, mixPose(_sa, _sb, w));
+      }
+      A.end(r, dt);
+      // atterraggio: si somma dopo la dissolvenza, così si sente tutto il peso
+      if (this.landT < 0.26 && !this.air && this.slide <= 0) landImpact(r, Math.min(1, this.landT / 0.035) * (1 - this.landT / 0.26) ** 2);
     }
     if (this.alive && this.turbo <= 0) r.root.position.y = 0;
-    // appena finita la scenetta la posa di corsa entra morbida
-    if (this.blendT > 0) { this.blendT -= dt; smoothRig(r, 1 - Math.exp(-dt * 12)); }
     const hk = clamp(1 - Math.max(0, this.y) / 4, 0.35, 1);
     this.shadow.position.set(this.wx, 0.04, this.wz);
     this.shadow.scale.setScalar(1.05 * hk);

@@ -1,11 +1,17 @@
 import { shadowize } from './materials.js';
 import * as THREE from 'three';
-import { CHASE_FAR, CHASE_NEAR } from './config.js';
-import { makeRig, POOL, poseRun, poseAngry, posePoint, poseIdle, poseDance, makeShadow, smoothRig } from './characters.js';
+import { CHASE_FAR, CHASE_NEAR, JUMP_V, GRAVITY } from './config.js';
+import { makeRig, POOL, poseRun, poseAngry, posePoint, poseIdle, poseDance, makeShadow, poseJumpArc, landImpact, Blend } from './characters.js';
 import { damp, pick } from './util.js';
 
 // I maranza seguono la scia del giocatore
 const OFFS = [[0, 0], [-0.45, -0.95], [-0.2, 0.95]];
+// dall'altezza del salto (e se sta salendo o scendendo) al punto del salto, da 0 a 1
+const AIR_T = (2 * JUMP_V) / GRAVITY;
+function jumpP(j, up) {
+  const d = Math.sqrt(Math.max(0, JUMP_V * JUMP_V - 2 * GRAVITY * j));
+  return Math.min(1, (up ? JUMP_V - d : JUMP_V + d) / GRAVITY / AIR_T);
+}
 export class Chase {
   constructor(scene) {
     this.scene = scene;
@@ -23,6 +29,7 @@ export class Chase {
     this.voices = specs.map((sp) => sp.voice || null);
     for (const sp of specs) {
       const r = makeRig(sp); shadowize(r.root); this.scene.add(r.root); this.rigs.push(r);
+      r.anim = new Blend(); r.jPrev = 0; r.landT = 9; r.jt = 0; r.lead = 0;
       const sh = makeShadow(0.95); this.scene.add(sh); this.shadows.push(sh);
     }
   }
@@ -35,11 +42,13 @@ export class Chase {
   startBlend() {
     this.from = this.rigs.map((r) => r.root.position.clone());
     this.blend = 0.7;
+    // la posa della scenetta scivola nella corsa
+    for (const r of this.rigs) { r.anim.key = 'intro'; r.jPrev = 0; r.landT = 9; }
   }
   push(pl) {
     const last = this.trail[this.trail.length - 1];
     // y = altezza nel mondo (terreno, scale e metro comprese, più il salto)
-    if (!last || pl.dist - last.d > 0.2) this.trail.push({ d: pl.dist, x: pl.wx, y: (pl.gy || 0) + Math.max(0, pl.y), z: pl.wz, yaw: pl.yaw });
+    if (!last || pl.dist - last.d > 0.2) this.trail.push({ d: pl.dist, x: pl.wx, y: (pl.gy || 0) + Math.max(0, pl.y), j: Math.max(0, pl.y), z: pl.wz, yaw: pl.yaw });
     if (this.trail.length > 700) this.trail.splice(0, 200);
   }
   sample(d, out) {
@@ -47,14 +56,14 @@ export class Chase {
     if (!tr.length) return null;
     if (d <= tr[0].d) {
       const p = tr[0], k = p.d - d;
-      out.x = p.x + Math.sin(p.yaw) * k; out.z = p.z + Math.cos(p.yaw) * k; out.y = p.y; out.yaw = p.yaw;
+      out.x = p.x + Math.sin(p.yaw) * k; out.z = p.z + Math.cos(p.yaw) * k; out.y = p.y; out.j = p.j; out.yaw = p.yaw;
       return out;
     }
     let lo = 0, hi = tr.length - 1;
-    if (d >= tr[hi].d) { const p = tr[hi]; out.x = p.x; out.z = p.z; out.y = p.y; out.yaw = p.yaw; return out; }
+    if (d >= tr[hi].d) { const p = tr[hi]; out.x = p.x; out.z = p.z; out.y = p.y; out.j = p.j; out.yaw = p.yaw; return out; }
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (tr[m].d < d) lo = m; else hi = m; }
     const a = tr[lo], b = tr[hi], t = (d - a.d) / Math.max(1e-6, b.d - a.d);
-    out.x = a.x + (b.x - a.x) * t; out.z = a.z + (b.z - a.z) * t; out.y = a.y + (b.y - a.y) * t;
+    out.x = a.x + (b.x - a.x) * t; out.z = a.z + (b.z - a.z) * t; out.y = a.y + (b.y - a.y) * t; out.j = a.j + (b.j - a.j) * t;
     let dy = b.yaw - a.yaw; if (dy > Math.PI) dy -= Math.PI * 2; if (dy < -Math.PI) dy += Math.PI * 2;
     out.yaw = a.yaw + dy * t;
     return out;
@@ -76,7 +85,7 @@ export class Chase {
     let target = pl.threat > 0 ? CHASE_NEAR : CHASE_FAR;
     if (this.closing) target = 0.9;
     this.gap = damp(this.gap, target, this.closing ? 4 : pl.threat > 0 ? 3.2 : 0.55, dt);
-    const tmp = { x: 0, y: 0, z: 0, yaw: 0 };
+    const tmp = { x: 0, y: 0, z: 0, j: 0, yaw: 0 };
     if (this.blend > 0) this.blend = Math.max(0, this.blend - dt);
     this.rigs.forEach((r, i) => {
       const p = this.sample(pl.dist - this.gap - OFFS[i][0], tmp);
@@ -87,9 +96,20 @@ export class Chase {
       if (this.blend > 0) { let k = 1 - this.blend / 0.7; k = k * k * (3 - 2 * k); r.root.position.lerpVectors(this.from[i], r.root.position, k); }
       r.root.rotation.y = p.yaw;
       r.root.visible = !this.hidden && (this.gap < CHASE_FAR - 1.5 || this.closing);
-      if (this.closing && this.gap < 1.4) poseAngry(r, t + i);
-      else { r.ph += dt * (Math.min(speed, 22) * 0.6 + 2); poseRun(r, r.ph + i * 1.3); }
-      if (this.blend > 0) smoothRig(r, 1 - Math.exp(-dt * 10));
+      // saltano dove hai saltato tu: stessa posa del salto, con le braccia che girano
+      const A = r.anim, j = p.j || 0, up = j >= r.jPrev; r.jPrev = j;
+      if (this.closing && this.gap < 1.4) { A.go(r, 'angry', 0.2); poseAngry(r, t + i); }
+      else if (j > 0.05) {
+        if (A.key !== 'air') { r.jt = 0; r.lead = Math.sin(r.ph + i * 1.3) > 0 ? 0 : 1; }
+        r.jt += dt; A.go(r, 'air', 0.1); poseJumpArc(r, jumpP(j, up), r.jt, r.lead);
+      } else {
+        if (A.key === 'air') { r.landT = 0; r.ph = (r.lead ? Math.PI * 1.5 : Math.PI * 0.5) - 0.3 - i * 1.3; }
+        A.go(r, 'run', A.key === 'intro' ? 0.45 : A.key === 'air' ? 0.15 : 0.2);
+        r.ph += dt * (Math.min(speed, 22) * 0.6 + 2); poseRun(r, r.ph + i * 1.3);
+      }
+      A.end(r, dt);
+      r.landT += dt;
+      if (r.landT < 0.26 && A.key === 'run') landImpact(r, Math.min(1, r.landT / 0.035) * (1 - r.landT / 0.26) ** 2);
       this.shadows[i].position.set(r.root.position.x, (pl.gy || 0) + 0.035, r.root.position.z);
       this.shadows[i].visible = r.root.visible;
     });

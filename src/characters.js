@@ -26,36 +26,77 @@ export function resetPose(r) {
   r.body.rotation.set(0, 0, 0); r.body.position.set(0, 0, 0);
   r.hips.position.set(0, 0.92, 0); r.hips.rotation.set(0, 0, 0);
 }
+// Corsa: in alto quando le gambe sono aperte (fase di volo), in basso quando il piede è sotto il corpo.
+// Bacino e spalle girano in senso opposto, la testa resta ferma, gli avambracci seguono con un po' di ritardo.
 export function poseRun(r, ph, k = 1) {
-  const s = Math.sin(ph), c = Math.cos(ph);
+  const s = Math.sin(ph), c = Math.cos(ph), s2 = s * s, e = Math.sin(ph - 0.45);
+  // il ginocchio della gamba che torna avanti si piega di più subito dopo la spinta
+  const kc = Math.cos(ph + 0.35), bL = Math.pow(Math.max(0, kc), 1.4), bR = Math.pow(Math.max(0, -kc), 1.4);
   r.body.rotation.set(0, 0, 0); r.body.position.set(0, 0, 0);
-  r.hips.rotation.set(0, 0, 0);
-  r.hips.position.y = 0.9 + Math.abs(c) * 0.055 * k;
-  r.hipL.rotation.set(s * 0.85 * k, 0, 0); r.hipR.rotation.set(-s * 0.85 * k, 0, 0);
-  r.knL.rotation.set(-(0.25 + 1.15 * Math.max(0, c)) * k, 0, 0);
-  r.knR.rotation.set(-(0.25 + 1.15 * Math.max(0, -c)) * k, 0, 0);
-  r.torso.rotation.set(-0.18 * k, s * 0.14 * k, 0);
-  r.head.rotation.set(0.15 * k, -s * 0.1 * k, 0);
-  r.shL.rotation.set(-s * 0.8 * k, 0, -0.1); r.shR.rotation.set(s * 0.8 * k, 0, 0.1);
-  r.elL.rotation.set(0.2 + 1.1 * k, 0, 0); r.elR.rotation.set(0.2 + 1.1 * k, 0, 0);
+  r.hips.position.set(0, 0.885 + 0.06 * s2 * k, 0);
+  r.hips.rotation.set(0, -s * 0.1 * k, c * 0.045 * k);
+  r.hipL.rotation.set(s * 0.85 * k + 0.05, 0, 0); r.hipR.rotation.set(-s * 0.85 * k + 0.05, 0, 0);
+  r.knL.rotation.set(-(0.2 + 1.25 * bL) * k, 0, 0); r.knR.rotation.set(-(0.2 + 1.25 * bR) * k, 0, 0);
+  r.torso.rotation.set(-(0.17 + 0.04 * s2) * k, s * 0.16 * k, -c * 0.03 * k);
+  r.head.rotation.set((0.15 + 0.03 * s2) * k, -s * 0.11 * k, c * 0.025 * k);
+  r.shL.rotation.set(-s * 0.8 * k + 0.08, 0, -0.12 + 0.07 * Math.max(0, -s)); r.shR.rotation.set(s * 0.8 * k + 0.08, 0, 0.12 - 0.07 * Math.max(0, s));
+  r.elL.rotation.set((1.35 - 0.32 * e) * k, 0, 0); r.elR.rotation.set((1.35 + 0.32 * e) * k, 0, 0);
 }
-export function poseJump(r, up) {
+// Salto continuo: p va da 0 (stacco) a 1 (atterraggio) e la posa scorre tra cinque momenti senza scatti.
+// Le braccia non si fermano mai: oltre alla traiettoria fanno un piccolo giro, come per tenersi in aria.
+// lead = 1 se stacca la gamba destra (la posa viene specchiata).
+const JUMP_K = [
+  //  hipL   knL    hipR   knR    shLx  shLz   elL   shRx   shRz  elR   torso  head
+  [0.9, -1.0, -0.38, -0.28, 1.5, -0.2, 0.8, -0.55, 0.22, 0.55, -0.24, 0.2],
+  [1.15, -1.5, -0.05, -0.95, 2.3, -0.55, 0.5, 1.1, 0.6, 0.8, -0.12, 0.13],
+  [1.2, -1.75, 0.55, -1.6, 1.9, -0.95, 0.7, 1.75, 1.0, 0.7, -0.05, 0.06],
+  [0.85, -1.05, 0.35, -0.75, 1.05, -1.05, 0.85, 0.95, 1.05, 0.85, -0.1, 0.1],
+  [0.45, -0.38, 0.08, -0.28, 0.55, -0.6, 0.9, 0.6, 0.6, 0.9, -0.22, 0.17],
+];
+const _jk = new Float32Array(12);
+function jumpKeys(p) {
+  const n = JUMP_K.length - 1, f = Math.min(Math.max(p, 0), 1) * n, i = Math.min(n - 1, Math.floor(f)), u = f - i;
+  const a = JUMP_K[Math.max(0, i - 1)], b = JUMP_K[i], c = JUMP_K[i + 1], d = JUMP_K[Math.min(n, i + 2)];
+  const u2 = u * u, u3 = u2 * u;
+  for (let j = 0; j < 12; j++) _jk[j] = 0.5 * (2 * b[j] + (c[j] - a[j]) * u + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * u2 + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * u3);
+  return _jk;
+}
+export function poseJumpArc(r, p, t, lead = 0) {
+  const k = jumpKeys(p), m = lead ? -1 : 1;
+  const L = lead ? 'R' : 'L', R = lead ? 'L' : 'R';
+  const w = Math.sin(t * 9.5), w2 = Math.cos(t * 9.5);
   r.body.rotation.set(0, 0, 0); r.body.position.set(0, 0, 0);
-  r.hips.position.y = 0.92; r.hips.rotation.set(0, 0, 0);
-  r.hipL.rotation.set(1.0, 0, 0); r.knL.rotation.set(-1.45, 0, 0);
-  r.hipR.rotation.set(-0.3, 0, 0); r.knR.rotation.set(-0.7, 0, 0);
-  r.torso.rotation.set(-0.12, 0, 0); r.head.rotation.set(0.08, 0, 0);
-  r.shL.rotation.set(up ? 2.5 : 1.7, 0, -0.35); r.shR.rotation.set(up ? -0.6 : 0.5, 0, 0.55);
-  r.elL.rotation.set(0.4, 0, 0); r.elR.rotation.set(0.9, 0, 0);
+  r.hips.position.set(0, 0.92, 0); r.hips.rotation.set(0, -0.08 * m, 0);
+  r['hip' + L].rotation.set(k[0], 0, -0.04 * m); r['kn' + L].rotation.set(k[1], 0, 0);
+  r['hip' + R].rotation.set(k[2], 0, 0.05 * m); r['kn' + R].rotation.set(k[3], 0, 0);
+  r['sh' + L].rotation.set(k[4] + w * 0.16, 0, (k[5] - w2 * 0.06) * m); r['el' + L].rotation.set(k[6] + w2 * 0.12, 0, 0);
+  r['sh' + R].rotation.set(k[7] - w * 0.16, 0, (k[8] + w2 * 0.06) * m); r['el' + R].rotation.set(k[9] - w2 * 0.12, 0, 0);
+  r.torso.rotation.set(k[10], 0.1 * m, Math.sin(t * 5) * 0.035);
+  r.head.rotation.set(k[11], -0.06 * m, 0);
 }
-export function poseSlide(r, t) {
-  r.body.rotation.set(1.02, 0, 0); r.body.position.set(0, 0.1, 0.3);
-  r.hips.position.y = 0.92; r.hips.rotation.set(0, 0, 0);
-  r.hipL.rotation.set(0.6, 0, 0); r.knL.rotation.set(-0.12, 0, 0);
-  r.hipR.rotation.set(0.32, 0, 0); r.knR.rotation.set(-0.55, 0, 0);
-  r.torso.rotation.set(-0.38, 0, 0); r.head.rotation.set(-0.42, 0, 0);
-  r.shL.rotation.set(-0.5, 0, -0.7 + Math.sin(t * 20) * 0.05); r.shR.rotation.set(0.9, 0, 0.45);
-  r.elL.rotation.set(0.3, 0, 0); r.elR.rotation.set(0.6, 0, 0);
+// vecchia firma: salita o discesa
+export function poseJump(r, up) { poseJumpArc(r, up ? 0.3 : 0.7, 0); }
+// Scivolata: q va da 0 a 1. Si abbassa, struscia la mano sinistra per terra, la destra tiene l'equilibrio,
+// e verso la fine si raddrizza un po' per rialzarsi.
+export function poseSlide(r, t, q = 0.5) {
+  const dip = Math.sin(Math.PI * Math.min(1, q * 1.15));
+  r.body.rotation.set(0.9 + 0.14 * dip, 0, Math.sin(t * 31) * 0.012); r.body.position.set(0, 0.1, 0.3);
+  r.hips.position.set(0, 0.92, 0); r.hips.rotation.set(0, 0, 0);
+  r.hipL.rotation.set(0.6 + 0.05 * dip, 0, -0.04); r.knL.rotation.set(-0.12, 0, 0);
+  r.hipR.rotation.set(0.32, 0, 0.06); r.knR.rotation.set(-0.55 - 0.15 * dip, 0, 0);
+  r.torso.rotation.set(-0.38 - 0.06 * dip, Math.sin(t * 4.5) * 0.04, 0); r.head.rotation.set(-0.42 + 0.04 * dip, 0, 0);
+  r.shL.rotation.set(-0.5 + Math.sin(t * 22) * 0.04, 0, -0.7 + Math.sin(t * 17) * 0.05); r.elL.rotation.set(0.3, 0, 0);
+  r.shR.rotation.set(0.95 + Math.sin(t * 5.5) * 0.18, 0, 0.45 + Math.sin(t * 4.2) * 0.1); r.elR.rotation.set(0.6 + Math.sin(t * 5.5 + 1) * 0.15, 0, 0);
+}
+// atterraggio: per un attimo le gambe ammortizzano e le braccia si aprono (e: 0..1, si somma alla posa)
+export function landImpact(r, e) {
+  if (e <= 0) return;
+  r.hips.position.y -= 0.065 * e;
+  r.hipL.rotation.x += 0.26 * e; r.hipR.rotation.x += 0.26 * e;
+  r.knL.rotation.x -= 0.46 * e; r.knR.rotation.x -= 0.46 * e;
+  r.torso.rotation.x -= 0.16 * e; r.head.rotation.x += 0.1 * e;
+  r.shL.rotation.z -= 0.25 * e; r.shR.rotation.z += 0.25 * e;
+  r.elL.rotation.x += 0.15 * e; r.elR.rotation.x += 0.15 * e;
 }
 export function poseIdle(r, t) {
   resetPose(r);
@@ -99,7 +140,7 @@ export function poseAngry(r, t) {
 export function posePoint(r, t) {
   resetPose(r);
   r.torso.rotation.set(-0.2, 0.15, 0);
-  r.head.rotation.set(0.35, 0.1, 0);
+  r.head.rotation.set(-0.3, 0.1, 0);
   r.shR.rotation.set(1.0 + Math.sin(t * 7) * 0.12, 0, 0.12); r.elR.rotation.x = 0.05;
   r.shL.rotation.set(0.25, 0, -0.55); r.elL.rotation.x = 1.8;
   r.hipR.rotation.x = 0.25; r.knR.rotation.x = -0.1;
@@ -132,6 +173,43 @@ export function smoothRig(r, a) {
   sm(r.body.rotation); sm(r.body.position); sm(r.hips.position); sm(r.hips.rotation);
 }
 export function resetSmooth(r) { r._sm = null; }
+// Pose come array di numeri, per mescolarle: giunti, corpo e bacino.
+export const POSE_LEN = JOINTS.length * 3 + 12;
+export function capturePose(r, b) {
+  let i = 0;
+  for (const k of JOINTS) { const o = r[k].rotation; b[i++] = o.x; b[i++] = o.y; b[i++] = o.z; }
+  for (const o of [r.body.rotation, r.body.position, r.hips.position, r.hips.rotation]) { b[i++] = o.x; b[i++] = o.y; b[i++] = o.z; }
+  return b;
+}
+export function applyPose(r, b) {
+  let i = 0;
+  for (const k of JOINTS) { r[k].rotation.set(b[i], b[i + 1], b[i + 2]); i += 3; }
+  for (const o of [r.body.rotation, r.body.position, r.hips.position, r.hips.rotation]) { o.set(b[i], b[i + 1], b[i + 2]); i += 3; }
+}
+export function mixPose(a, b, w) { for (let i = 0; i < POSE_LEN; i++) a[i] += (b[i] - a[i]) * w; return a; }
+// Dissolvenza tra stati (corsa, salto, scivolata...): quando lo stato cambia si fotografa la posa
+// che si vede in quel momento e si scivola verso la posa nuova, che intanto continua ad animarsi.
+// Uso: go(r, 'stato', durata) prima di scrivere la posa, end(r, dt) dopo.
+export class Blend {
+  constructor() { this.key = null; this.from = new Float32Array(POSE_LEN); this.live = new Float32Array(POSE_LEN); this.t = 1; this.dur = 0; }
+  go(r, key, dur) {
+    if (key === this.key) return;
+    const first = this.key === null;
+    this.key = key;
+    if (first || dur <= 0) { this.t = 1; return; }
+    // se si cambia stato a metà di una dissolvenza si riparte da quello che si vede adesso
+    capturePose(r, this.from); this.t = 0; this.dur = dur;
+  }
+  end(r, dt) {
+    if (this.t >= 1) return;
+    this.t = Math.min(1, this.t + dt / this.dur);
+    const w = this.t * this.t * (3 - 2 * this.t);
+    capturePose(r, this.live);
+    for (let i = 0; i < POSE_LEN; i++) this.live[i] = this.from[i] + (this.live[i] - this.from[i]) * w;
+    applyPose(r, this.live);
+  }
+  reset() { this.key = null; this.t = 1; }
+}
 // steso a terra sulla schiena, braccia e gambe larghe: dopo le botte
 export function poseKO(r, t) {
   resetPose(r);
@@ -269,75 +347,132 @@ export function flyPigeon(p, dirX, dirZ) {
 }
 
 // --------- Pose della scenetta iniziale ---------
-export function poseWalk(r, ph, phone) {
+// (testa: x negativo = guarda in basso; spalla con y = π: l'avambraccio va dietro, mano sul fianco)
+const HIP_HAND = (sh, el, side) => { sh.rotation.set(0.15, Math.PI, 0.75 * side); el.rotation.x = 2.0; };
+// camminata: più alto quando il piede passa sotto il corpo, bacino che ondeggia, testa china sul telefono
+export function poseWalk(r, ph, phone, k = 1) {
   resetPose(r);
-  const s = Math.sin(ph), c = Math.cos(ph);
-  r.hips.position.y = 0.915 + Math.abs(c) * 0.018;
-  r.hipL.rotation.x = s * 0.42; r.hipR.rotation.x = -s * 0.42;
-  r.knL.rotation.x = -(0.06 + 0.5 * Math.max(0, c)); r.knR.rotation.x = -(0.06 + 0.5 * Math.max(0, -c));
-  r.torso.rotation.set(0.03, s * 0.05, 0);
-  r.shR.rotation.set(s * 0.35, 0, 0.08); r.elR.rotation.x = 0.25;
-  if (phone) { r.shL.rotation.set(0.55, 0, -0.1); r.elL.rotation.x = 1.6; r.head.rotation.set(0.45, 0.12, 0); }
-  else { r.shL.rotation.set(-s * 0.35, 0, -0.08); r.elL.rotation.x = 0.25; r.head.rotation.set(0.05, 0, 0); }
+  const s = Math.sin(ph), c = Math.cos(ph), s2 = s * s;
+  const kc = Math.cos(ph + 0.25), bL = Math.pow(Math.max(0, kc), 1.6), bR = Math.pow(Math.max(0, -kc), 1.6);
+  r.hips.position.y = 0.9 + 0.022 * (1 - s2) * k;
+  r.hips.rotation.set(0, -s * 0.09 * k, c * 0.035 * k);
+  r.hipL.rotation.set(s * 0.42 * k, 0, -0.02); r.hipR.rotation.set(-s * 0.42 * k, 0, 0.02);
+  r.knL.rotation.x = -(0.05 + 0.62 * bL) * k; r.knR.rotation.x = -(0.05 + 0.62 * bR) * k;
+  r.torso.rotation.set(-0.03, s * 0.07 * k, -c * 0.025 * k);
+  r.shR.rotation.set(s * 0.38 * k + 0.04, 0, 0.1); r.elR.rotation.x = 0.25 + 0.18 * Math.max(0, s) * k;
+  if (phone) {
+    r.shL.rotation.set(0.6, -0.5, 0); r.elL.rotation.x = 1.5 + Math.sin(ph * 3.1) * 0.03;
+    r.head.rotation.set(-0.42 + c * 0.03, 0.08, 0);
+  } else {
+    r.shL.rotation.set(-s * 0.38 * k + 0.04, 0, -0.1); r.elL.rotation.x = 0.25 + 0.18 * Math.max(0, -s) * k;
+    r.head.rotation.set(0.02 - c * 0.02, -s * 0.05, 0);
+  }
 }
+// in piedi a scrivere col telefono: peso che passa da una gamba all'altra, pollici che battono
 export function posePhoneIdle(r, t) {
   resetPose(r);
-  r.shL.rotation.set(0.55, 0, -0.1); r.elL.rotation.x = 1.6 + Math.sin(t * 1.3) * 0.05;
-  r.shR.rotation.set(0.05, 0, 0.1); r.elR.rotation.x = 0.2;
-  r.head.rotation.set(0.45, 0.12, 0); r.torso.rotation.x = 0.03 + Math.sin(t * 1.7) * 0.015;
-  r.hipR.rotation.z = 0.04; r.hipL.rotation.z = -0.02;
+  const w = Math.sin(t * 0.45), b = Math.sin(t * 1.7), ty = Math.sin(t * 0.9) > -0.2 ? 1 : 0;
+  r.hips.rotation.z = w * 0.035;
+  r.hipL.rotation.z = -0.03 - w * 0.035; r.hipR.rotation.z = 0.03 - w * 0.035;
+  r.knL.rotation.x = -0.05 - Math.max(0, w) * 0.12; r.knR.rotation.x = -0.05 - Math.max(0, -w) * 0.12;
+  r.torso.rotation.set(-0.04 + b * 0.012, 0.04, -w * 0.03);
+  r.shL.rotation.set(0.6, -0.5, 0); r.elL.rotation.x = 1.5 + Math.sin(t * 7.3) * 0.025 * ty;
+  r.shR.rotation.set(0.5, 0.45, 0.05); r.elR.rotation.x = 1.6 + Math.sin(t * 9.1 + 1) * 0.04 * ty;
+  r.head.rotation.set(-0.45 + Math.sin(t * 0.8) * 0.03, 0.08 + Math.sin(t * 0.5) * 0.06, w * 0.03);
 }
+// dopo il pestone: il piede resta sulla scarpa, poi lo guarda (look 0..1) e lo tira su piano (lift 0..1)
+export function poseAfterStomp(r, t, look, lift) {
+  poseWalk(r, Math.PI * 1.5, true);
+  const up = Math.sin(Math.PI * Math.min(1, lift)), back = Math.min(1, lift);
+  r.hipR.rotation.x = 0.42 * (1 - back) + 0.5 * up; r.knR.rotation.x = -0.18 - 1.0 * up;
+  r.hipL.rotation.x = -0.42 * (1 - back); r.knL.rotation.x = -0.1;
+  r.hips.position.y = 0.92 - 0.02 * back;
+  r.torso.rotation.x = -0.03 - 0.12 * look;
+  r.head.rotation.set(-0.42 - 0.35 * look, 0.08 - 0.12 * look, 0);
+  r.shL.rotation.x = 0.6 - 0.25 * look; r.elL.rotation.x = 1.5 - 0.3 * look;
+  r.shR.rotation.set(0.1 + 0.25 * up, 0, 0.2 + 0.25 * up); r.elR.rotation.x = 0.35;
+}
+// alza lo sguardo dalla scarpa, colpevole: spalle su, telefono abbassato
+export function poseGuilty(r, t) {
+  resetPose(r);
+  r.torso.rotation.set(0.04, 0, 0);
+  r.head.rotation.set(-0.12 + Math.sin(t * 1.6) * 0.02, 0, 0.08);
+  r.shL.rotation.set(0.35, -0.3, -0.05); r.elL.rotation.x = 1.15;
+  r.shR.rotation.set(0.2, 0, 0.12); r.elR.rotation.x = 0.4;
+  r.hipL.rotation.z = -0.04; r.hipR.rotation.z = 0.04;
+}
+// "ops": si gratta la nuca con la destra, testa piegata, telefono giù
+export function poseOops(r, t) {
+  resetPose(r);
+  const g = Math.sin(t * 11);
+  r.shR.rotation.set(2.6, 0, 0.6 + g * 0.06); r.elR.rotation.x = 2.7 + g * 0.08;
+  r.shL.rotation.set(0.25, -0.2, -0.08); r.elL.rotation.x = 0.9;
+  r.head.rotation.set(-0.12, 0.05, 0.24 + Math.sin(t * 3) * 0.04);
+  r.torso.rotation.set(0.03, 0, 0.06);
+  r.hips.position.y = 0.9; r.hipR.rotation.z = 0.05; r.knL.rotation.x = -0.12;
+}
+// pronto a scattare: si abbassa e carica le braccia (k 0..1)
+export function poseReady(r, t, k = 1) {
+  resetPose(r);
+  r.hips.position.y = 0.92 - 0.09 * k;
+  r.hipL.rotation.x = 0.5 * k; r.knL.rotation.x = -0.75 * k;
+  r.hipR.rotation.x = -0.15 * k; r.knR.rotation.x = -0.45 * k;
+  r.torso.rotation.set(-0.42 * k, 0.12 * k, 0); r.head.rotation.set(0.38 * k, -0.1 * k, 0);
+  r.shL.rotation.set(-0.55 * k, 0, -0.15); r.elL.rotation.x = 1.0 * k + 0.2;
+  r.shR.rotation.set(0.95 * k, 0, 0.15); r.elR.rotation.x = 1.4 * k + 0.2;
+}
+// il maranza mostra le TN nuove: piede avanti sul tallone che ruota, mano sul fianco, indica le scarpe
 export function poseShowOff(r, t, foot = 0.5) {
   resetPose(r);
-  r.hipL.rotation.x = foot; r.knL.rotation.x = -0.04;
-  r.hipR.rotation.x = -0.08; r.knR.rotation.x = -0.12;
-  r.hips.position.y = 0.9;
-  r.torso.rotation.set(0.1, 0, 0);
-  r.head.rotation.set(0.55, Math.sin(t * 1.1) * 0.12, 0);
-  r.shL.rotation.set(0.15, 0, -0.55); r.elL.rotation.x = 1.9;
-  r.shR.rotation.set(0.85 + Math.sin(t * 2.6) * 0.18, 0, 0.18); r.elR.rotation.x = 0.35;
+  const tw = Math.sin(t * 2.2), bob = Math.sin(t * 4.4);
+  r.hipL.rotation.set(foot, tw * 0.28, -0.05); r.knL.rotation.x = -0.05;
+  r.hipR.rotation.x = -0.06; r.knR.rotation.x = -0.14 - bob * 0.04;
+  r.hips.position.y = 0.895 + bob * 0.006;
+  r.torso.rotation.set(0.1, 0.06, 0);
+  r.head.rotation.set(-0.58, tw * 0.1, 0);
+  HIP_HAND(r.shL, r.elL, 1);
+  r.shR.rotation.set(0.62 + Math.sin(t * 2.6) * 0.12, 0, 0.2); r.elR.rotation.x = 0.12;
 }
+// gli amici ammirano le scarpe: chini, una mano sul mento e l'altro braccio sotto, e annuiscono
 export function poseAdmire(r, t) {
   resetPose(r);
-  r.head.rotation.set(0.5, Math.sin(t * 0.8) * 0.1, 0);
-  r.torso.rotation.x = 0.12;
-  r.shL.rotation.set(0.75, 0, -0.25); r.elL.rotation.x = 2.0;
-  r.shR.rotation.set(0.75, 0, 0.25); r.elR.rotation.x = 2.0;
-  r.hipL.rotation.z = -0.07; r.hipR.rotation.z = 0.07;
+  r.torso.rotation.set(-0.16, 0, 0);
+  r.head.rotation.set(-0.38 + Math.sin(t * 2.4) * 0.07, Math.sin(t * 0.8) * 0.1, 0);
+  r.shR.rotation.set(0.9, -0.5, 0.3); r.elR.rotation.x = 2.6;
+  r.shL.rotation.set(0.6, -0.5, 0); r.elL.rotation.x = 1.5;
+  r.hipL.rotation.z = -0.07; r.hipR.rotation.z = 0.07; r.knL.rotation.x = -0.08;
 }
+// impietrito: si tira indietro, braccia aperte e basse, occhi sulla scarpa sporca
 export function poseShock(r, t, k = 1) {
   resetPose(r);
   r.hipL.rotation.x = 0.5 * k; r.knL.rotation.x = -0.04;
+  r.hipR.rotation.x = 0.05; r.knR.rotation.x = -0.22;
   r.hips.position.y = 0.88;
-  r.torso.rotation.set(0.18, 0, 0);
-  r.head.rotation.set(0.6, 0, 0);
-  r.shL.rotation.set(0.5, 0, -1.15); r.shR.rotation.set(0.5, 0, 1.15);
-  r.elL.rotation.x = 0.35; r.elR.rotation.x = 0.35;
+  r.torso.rotation.set(0.16, 0, 0);
+  r.head.rotation.set(-0.62, 0, 0);
+  r.shL.rotation.set(0.35, 0, -0.95); r.shR.rotation.set(0.35, 0, 0.95);
+  r.elL.rotation.x = 0.45; r.elR.rotation.x = 0.45;
 }
-export function poseHandsHead(r, t) {
+// gli amici restano a bocca aperta: mani sulla faccia, un passo indietro
+export function poseGasp(r, t) {
   resetPose(r);
-  r.shL.rotation.set(2.75, 0, -0.55); r.shR.rotation.set(2.75, 0, 0.55);
-  r.elL.rotation.x = 2.2; r.elR.rotation.x = 2.2;
-  r.head.rotation.set(0.35 + Math.sin(t * 6) * 0.05, Math.sin(t * 4) * 0.2, 0);
-  r.torso.rotation.x = -0.05;
+  r.torso.rotation.set(0.14, Math.sin(t * 3) * 0.05, 0);
+  r.head.rotation.set(-0.3, Math.sin(t * 5) * 0.12, 0);
+  r.shL.rotation.set(0.9, 0.5, -0.3); r.elL.rotation.x = 2.6;
+  r.shR.rotation.set(0.9, -0.5, 0.3); r.elR.rotation.x = 2.6;
+  r.hipL.rotation.x = -0.12; r.knL.rotation.x = -0.15; r.hipR.rotation.x = 0.08; r.knR.rotation.x = -0.1;
 }
+export const poseHandsHead = poseGasp;
+// rabbia: salta sul posto coi pugni, urla verso chi gli ha pestato le scarpe
 export function poseRage(r, t) {
   resetPose(r);
   const b = Math.abs(Math.sin(t * 9));
   r.hips.position.y = 0.92 + b * 0.04;
   r.torso.rotation.set(-0.15, Math.sin(t * 5) * 0.12, 0);
-  r.head.rotation.set(-0.1, Math.sin(t * 7) * 0.15, 0);
-  r.shL.rotation.set(2.5 + Math.sin(t * 14) * 0.25, 0, -0.45); r.elL.rotation.x = 1.1;
+  r.head.rotation.set(0.06, Math.sin(t * 7) * 0.15, 0);
+  r.shL.rotation.set(2.35 + Math.sin(t * 14) * 0.22, 0, -0.6); r.elL.rotation.x = 0.55 + Math.sin(t * 14) * 0.15;
   r.shR.rotation.set(1.55, 0, 0.1); r.elR.rotation.x = 0.05;
   r.hipL.rotation.x = b * 0.25; r.knL.rotation.x = -b * 0.45;
-}
-export function poseOops(r, t) {
-  resetPose(r);
-  r.shR.rotation.set(2.6, 0, 0.75); r.elR.rotation.x = 2.3;
-  r.shL.rotation.set(0.4, 0, -0.35); r.elL.rotation.x = 1.2;
-  r.head.rotation.set(0.12, 0, 0.22 + Math.sin(t * 3) * 0.04);
-  r.torso.rotation.set(0.05, 0, 0.06);
-  r.hips.position.y = 0.9;
 }
 let DIRT = null, PHONE = null;
 export function makeDirt() {

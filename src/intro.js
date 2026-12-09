@@ -1,11 +1,15 @@
-import { poseWalk, posePhoneIdle, poseShowOff, poseAdmire, poseShock, poseHandsHead, poseRage, poseOops, poseScared, poseAngry, makeDirt, flyPigeon, smoothRig, resetSmooth } from './characters.js';
+import { poseWalk, posePhoneIdle, poseShowOff, poseAdmire, poseShock, poseGasp, poseRage, poseOops, poseScared, poseAngry, posePoint, poseAfterStomp, poseGuilty, poseReady, makeDirt, flyPigeon, Blend } from './characters.js';
 import { lerp, clamp, lerpAngle } from './util.js';
 
 // Scenetta iniziale: il pestone sulle TN nuove
 export const HERO0 = -6.4, STOMP_S = -2.32, WALK_V = 1.5;
 export const T_STOMP = (STOMP_S - HERO0) / WALK_V;
-const OMEGA = (Math.PI * 1.5 + Math.PI * 4) / T_STOMP;
-export const T_B = 2.15, T_C = 3.55, T_SHOUT = 4.2, T_OOPS = 5.1, T_M3 = 5.55, T_END = 6.4;
+// la camminata parte piano (RAMP secondi) e la fase dei passi segue la strada fatta, così i piedi non scivolano
+// e il piede destro arriva sulla scarpa proprio al pestone
+const RAMP = 0.45, PH_END = Math.PI * 5.5;
+const walkF = (t) => (t >= RAMP ? t - RAMP / 2 : RAMP * ((t / RAMP) ** 3 - (t / RAMP) ** 4 / 2));
+const walkK = (t) => walkF(Math.min(t, T_STOMP)) / walkF(T_STOMP);
+export const T_B = 2.15, T_C = 3.55, T_SHOUT = 4.2, T_OOPS = 5.1, T_M3 = 5.55, T_D = 5.9, T_END = 6.9;
 const LEAD = { x: 0.7, z: 1.85 }, M2 = { x: 1.8, z: 2.85 }, M3 = { x: 1.35, z: 1.12 };
 const HERO_Z = -STOMP_S, HERO_X = 0.12;
 const face = (fx, fz, tx, tz) => Math.atan2(-(tx - fx), -(tz - fz));
@@ -29,8 +33,21 @@ function shotB(t, port, out) {
 }
 // campo largo sul gruppo che si arrabbia
 function shotC(t, port, out) {
-  const k = ease(clamp((t - T_C) / (T_END - T_C), 0, 1));
+  const k = ease(clamp((t - T_C) / (T_D - T_C), 0, 1));
   return setPose(out, [lerp(-1.3, -1.05, k), lerp(1.6, 1.5, k), lerp(-3.2, -2.5, k)], [0.85, 1.2, 2.1], port ? 64 : 50);
+}
+// ultima inquadratura: la camera gira intorno al protagonista (dal lato libero della via, senza
+// passare in mezzo ai maranza né dentro i palazzi) e finisce dietro di lui, come durante la corsa
+function shotD(t, port, out) {
+  const u = ease(clamp((t - T_D) / (T_END - T_D), 0, 1));
+  const back = port ? 6.9 : 6.2, up = port ? 4.2 : 3.15, ahead = port ? 7 : 9, lookUp = port ? 0.7 : 1.45;
+  const cx = HERO_X, cz = HERO_Z, c0x = -1.05 - cx, c0z = -2.5 - cz;
+  const a0 = Math.atan2(c0x, c0z), a1 = Math.atan2(-0.1, back), r0 = Math.hypot(c0x, c0z);
+  const a = lerp(a0, a1 + (a1 < a0 ? Math.PI * 2 : 0), u), rad = lerp(r0, back, u) - 2.0 * Math.sin(Math.PI * u);
+  // guarda il gruppo, poi lui mentre gli gira intorno, e alla fine la strada davanti
+  const g = 1 - ease(clamp(u / 0.35, 0, 1)), f = ease(clamp((u - 0.55) / 0.45, 0, 1));
+  const lx = cx + (0.85 - cx) * g + (0 - cx) * f, ly = 1.05 + (1.2 - 1.05) * g + (lookUp - 1.05) * f, lz = cz + (2.1 - cz) * g - ahead * f;
+  return setPose(out, [cx + Math.sin(a) * rad, lerp(1.5, up, u), cz + Math.cos(a) * rad], [lx, ly, lz], lerp(port ? 64 : 50, port ? 76 : 60, u));
 }
 
 export class Intro {
@@ -53,7 +70,7 @@ export class Intro {
     this.smoothReset();
     this.pose(0, 0, 0);
   }
-  smoothReset() { resetSmooth(this.player.rig); for (const r of this.chase.rigs) resetSmooth(r); this.hy = 0; }
+  smoothReset() { for (const r of [this.player.rig, ...this.chase.rigs]) { r.anim = r.anim || new Blend(); r.anim.reset(); } this.hy = 0; }
   // cam0: dove si trova la camera adesso, così la scena parte senza scatti
   start(full, cam0) {
     this.t = full ? 0 : T_B; this.active = true; this.ev = {};
@@ -75,7 +92,7 @@ export class Intro {
     this.t += dt * (1 - 0.7 * ease(Math.min(kin, kout)));
     const t = this.t;
     const hit = (k, at) => prev < at && t >= at && !this.ev[k] && (this.ev[k] = true);
-    if (t < T_STOMP) { const a = Math.floor((OMEGA * prev) / Math.PI), b = Math.floor((OMEGA * t) / Math.PI); if (b > a) fx('step'); }
+    if (t < T_STOMP) { const a = Math.floor((PH_END * walkK(prev)) / Math.PI), b = Math.floor((PH_END * walkK(t)) / Math.PI); if (b > a) fx('step'); }
     if (hit('stomp', T_STOMP)) { this.dirt.visible = true; this.shake = 0.12; fx('stomp'); }
     if (hit('scratch', T_STOMP + 0.32)) fx('scratch');
     if (hit('shout', T_SHOUT)) { this.shake = 0.18; fx('shout'); const d = this.seg0 && this.seg0.decor; if (d && !d.flown) { d.flown = true; for (const p of d.birds) flyPigeon(p, (Math.random() - 0.5) * 2, 1.5); } }
@@ -86,47 +103,68 @@ export class Intro {
     return t >= T_END;
   }
   pose(t, T, dt = 0) {
-    const pl = this.player, rigs = this.chase.rigs;
+    const pl = this.player, rigs = this.chase.rigs, hr = pl.rig;
+    for (const r of [hr, ...rigs]) if (!r.anim) r.anim = new Blend();
     let hs, hy = 0, yaw = 0;
     const yawLead = face(HERO_X, HERO_Z, LEAD.x, LEAD.z);
-    if (!this.active && t === 0) { hs = HERO0; posePhoneIdle(pl.rig, T); }
-    else if (t < T_STOMP) { hs = HERO0 + WALK_V * t; poseWalk(pl.rig, OMEGA * t, true); }
-    else {
+    const k01 = (a, b) => ease(clamp((t - a) / (b - a), 0, 1));
+    // il protagonista
+    const A = hr.anim;
+    if (!this.active && t === 0) { hs = HERO0; A.go(hr, 'idle', 0.3); posePhoneIdle(hr, T); }
+    else if (t < T_STOMP) {
+      const k = walkK(t);
+      hs = HERO0 + (STOMP_S - HERO0) * k;
+      A.go(hr, 'walk', 0.35); poseWalk(hr, PH_END * k, true, Math.min(1, 0.45 + t / RAMP));
+    } else {
       hs = STOMP_S;
-      if (t < T_C) {
-        poseWalk(pl.rig, Math.PI * 1.5, true); hy = 0.06; pl.rig.knR.rotation.x = -0.18;
-        if (t > T_STOMP + 0.35) pl.rig.head.rotation.set(0.75, -0.1, 0);
-      } else if (t < T_OOPS) { posePhoneIdle(pl.rig, T); pl.rig.head.rotation.set(0.15, -0.75, 0); }
-      else if (t < T_OOPS + 0.7) { poseOops(pl.rig, T); yaw = lerpAngle(0, yawLead, ease(clamp((t - T_OOPS) / 0.3, 0, 1))); }
-      else { poseScared(pl.rig, T); yaw = lerpAngle(yawLead, 0, ease(clamp((t - T_OOPS - 0.7) / 0.45, 0, 1))); }
+      const lift = k01(T_STOMP + 0.5, T_STOMP + 1.0);
+      if (t < T_C) { A.go(hr, 'stomp', 0.1); poseAfterStomp(hr, T, k01(T_STOMP + 0.12, T_STOMP + 0.45), lift); hy = 0.06 * (1 - lift); }
+      else if (t < T_OOPS) {
+        A.go(hr, 'guilty', 0.4); poseGuilty(hr, T);
+        // gira la testa verso il maranza e, quando urla, sobbalza
+        hr.head.rotation.y -= 0.65 * k01(T_C, T_C + 0.5);
+        const fl = clamp((t - T_SHOUT) / 0.35, 0, 1);
+        if (fl > 0 && fl < 1) { const b = Math.sin(Math.PI * fl); hy = 0.07 * b; hr.shL.rotation.z -= 0.25 * b; hr.shR.rotation.z += 0.25 * b; }
+      } else if (t < T_OOPS + 0.7) { A.go(hr, 'oops', 0.25); poseOops(hr, T); yaw = lerpAngle(0, yawLead, k01(T_OOPS, T_OOPS + 0.3)); }
+      else if (t < T_END - 0.55) { A.go(hr, 'scared', 0.22); poseScared(hr, T); yaw = lerpAngle(yawLead, 0, k01(T_OOPS + 0.7, T_OOPS + 1.15)); }
+      else { A.go(hr, 'ready', 0.3); poseReady(hr, T, 1); hr.hips.position.y += Math.sin(T * 9) * 0.012; }
     }
+    A.end(hr, dt);
     const a = dt > 0 ? 1 - Math.exp(-dt * 14) : 1;
     this.hy += (hy - this.hy) * a;
-    smoothRig(pl.rig, a);
     pl.stage(hs, HERO_X, this.hy, yaw);
     // il maranza con le TN nuove
-    const L = rigs[0];
+    const L = rigs[0], AL = L.anim;
     let ly = Math.PI / 2;
     const toHero = (x, z) => face(x, z, HERO_X, HERO_Z);
-    if (t < T_STOMP) poseShowOff(L, T, 0.5);
-    else if (t < T_C + 0.25) poseShock(L, T, 1);
+    if (t < T_STOMP) { AL.go(L, 'show', 0.3); poseShowOff(L, T, 0.5); }
     else if (t < T_SHOUT) {
-      const k = ease(clamp((t - T_C - 0.25) / (T_SHOUT - T_C - 0.25), 0, 1));
-      poseShock(L, T, 1 - k); L.head.rotation.x = lerp(0.6, -0.1, k);
+      AL.go(L, 'shock', 0.12);
+      const k = k01(T_C + 0.25, T_SHOUT);
+      poseShock(L, T, 1 - k);
+      // prima fissa la scarpa sporca, poi alza piano gli occhi verso chi l'ha pestata
+      L.head.rotation.x = lerp(-0.62, 0.02, k);
       ly = lerpAngle(Math.PI / 2, toHero(LEAD.x, LEAD.z), k);
-    } else { poseRage(L, T); ly = toHero(LEAD.x, LEAD.z); }
-    smoothRig(L, a);
-    // il tremito di rabbia va aggiunto dopo l'ammorbidimento, se no sparisce
-    if (t >= T_STOMP && t < T_C + 0.25) L.torso.rotation.z += Math.sin(T * 40) * 0.025;
+    } else { AL.go(L, 'rage', 0.18); poseRage(L, T); ly = toHero(LEAD.x, LEAD.z); }
+    AL.end(L, dt);
+    // il tremito di rabbia cresce mentre fissa la scarpa
+    if (t >= T_STOMP && t < T_SHOUT) { const tr = 0.012 + 0.03 * k01(T_STOMP, T_SHOUT); L.torso.rotation.z += Math.sin(T * 40) * tr; L.head.rotation.z += Math.sin(T * 33) * tr * 0.6; }
     this.chase.stage(0, LEAD.x, LEAD.z, ly, t >= T_SHOUT ? Math.abs(Math.sin(T * 9)) * 0.06 : 0);
     // i suoi amici
     [[1, M2], [2, M3]].forEach(([i, m]) => {
-      const r = rigs[i];
+      const r = rigs[i], B = r.anim;
       let yw = face(m.x, m.z, LEAD.x, LEAD.z), y = 0;
-      if (t < T_STOMP) poseAdmire(r, T + i);
-      else if (t < T_SHOUT) poseHandsHead(r, T + i);
-      else { poseAngry(r, T + i * 0.7); yw = lerpAngle(yw, toHero(m.x, m.z), ease(clamp((t - T_SHOUT) / 0.4, 0, 1))); y = Math.abs(Math.sin((T + i) * 8)) * 0.05; }
-      smoothRig(r, a);
+      if (t < T_STOMP) { B.go(r, 'admire', 0.3); poseAdmire(r, T + i); }
+      else if (t < T_SHOUT) {
+        B.go(r, 'gasp', 0.15); poseGasp(r, T + i);
+        // un saltino all'indietro appena vedono il pestone
+        const h = clamp((t - T_STOMP - 0.05 * i) / 0.3, 0, 1); y = 0.08 * Math.sin(Math.PI * h);
+      } else {
+        yw = lerpAngle(yw, toHero(m.x, m.z), k01(T_SHOUT, T_SHOUT + 0.4));
+        if (i === 2 && t > T_M3 - 0.05 && t < T_M3 + 0.8) { B.go(r, 'point', 0.18); posePoint(r, T + i); r.head.rotation.x = 0.02; }
+        else { B.go(r, 'angry', 0.25); poseAngry(r, T + i * 0.7); y = Math.abs(Math.sin((T + i) * 8)) * 0.05; }
+      }
+      B.end(r, dt);
       this.chase.stage(i, m.x, m.z, yw, y);
     });
   }
@@ -138,7 +176,8 @@ export class Intro {
     else if (t < t2) mixPose(c, shotA(port, this._a), shotB(t, port, this._b), ease((t - t1) / (t2 - t1)));
     else if (t < t3) shotB(t, port, c);
     else if (t < t4) mixPose(c, shotB(t, port, this._b), shotC(t, port, this._c), ease((t - t3) / (t4 - t3)));
-    else shotC(t, port, c);
+    else if (t < T_D) shotC(t, port, c);
+    else shotD(t, port, c);
     if (this.shake > 0) { c.px += (Math.random() - 0.5) * this.shake; c.py += (Math.random() - 0.5) * this.shake; this.shake = Math.max(0, this.shake - dt * 0.5); }
   }
 }

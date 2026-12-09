@@ -434,7 +434,7 @@ function handoff() {
   blendSrc = { ...intro.cam };
   state = 'run'; camBlend = 0;
   player.beginRun(STOMP_S);
-  player.locked = true; player.blendT = 0.35;
+  player.locked = true;
   chase.reset(); chase.startBlend();
   UI.bars(false); UI.skip(false); UI.hud(true);
   UI.toast(t('SCAPPA!'), '#ff6a13', 1.3);
@@ -538,9 +538,15 @@ const _v = new THREE.Vector3();
 const trackEvents = [];
 function frame(now) {
   requestAnimationFrame(frame);
+  // nei test si può far avanzare il gioco a passo fisso (window.__advance), per registrare video senza scatti
+  if (DEBUG && window.__manual) { last = now; return; }
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.1) dt = 0.1;
   if (DEBUG && window.__ts != null) dt *= window.__ts; // rallentatore per i test
+  step(dt);
+}
+if (DEBUG) window.__advance = (dt) => step(dt);
+function step(dt) {
   if (state === 'pause') { updateCamera(0); CAMPOS.value.copy(camera.position); placeSun(); renderer.render(scene, camera); return; }
   T += dt;
   TEX.water.offset.set(T * 0.03, T * 0.06);
@@ -643,7 +649,7 @@ function frame(now) {
   CAMPOS.value.copy(camera.position); placeSun(); clouds.update(camera.position, T);
   renderer.render(scene, camera);
   // la qualità si adatta al telefono anche nel menu e nella scenetta, così l'animazione iniziale resta fluida
-  if (state === 'run' || state === 'menu' || state === 'scene') adaptQuality(dt);
+  if ((state === 'run' || state === 'menu' || state === 'scene') && !(DEBUG && window.__manual)) adaptQuality(dt);
 }
 function brawlStep(dt) {
   if (brawlPending && !brawl.active) {

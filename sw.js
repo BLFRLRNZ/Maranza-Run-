@@ -1,5 +1,5 @@
 // Service worker: il gioco funziona anche offline dopo la prima apertura
-const CACHE = 'maranza-run-202612091217';
+const CACHE = 'maranza-run-202612091416';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
