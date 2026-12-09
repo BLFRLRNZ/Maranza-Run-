@@ -229,6 +229,50 @@ class Hips extends THREE.Group {
 }
 const I4 = new THREE.Matrix4();
 const INV_L = new THREE.Matrix4().makeTranslation(0.095, 0, 0), INV_R = new THREE.Matrix4().makeTranslation(-0.095, 0, 0);
+
+// ---------- Caviglie ----------
+// Solo per chi le usa (il protagonista e i tre maranza): lo stinco diventa una mesh con la pelle,
+// con tre ossa: ginocchio, caviglia (la scarpa si piega in su e in giù) e punta (la tomaia si può schiacciare).
+// Coordinate dello stinco: la suola è a y = -0,43, ANK è il perno della caviglia, TOE la base della punta, sulla suola.
+export const ANK = new THREE.Vector3(0, -0.34, 0.015), TOE = new THREE.Vector3(0, -0.43, -0.19);
+const sm01 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// pesi delle tre ossa per un punto dello stinco: sopra il bordo della scarpa il ginocchio, sotto la caviglia,
+// davanti la punta
+export function legW(y, z, out = [0, 0, 0]) {
+  const f = sm01(-0.27, -0.325, y), t = sm01(-0.06, -0.135, z);
+  out[0] = 1 - f; out[1] = f * (1 - t); out[2] = f * t;
+  return out;
+}
+function skinLeg(g) {
+  if (g.attributes.skinWeight) return g;
+  const P = g.attributes.position, n = P.count, si = new Uint8Array(n * 4), sw = new Float32Array(n * 4), w = [0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    legW(P.getY(i), P.getZ(i), w);
+    si[4 * i + 1] = 1; si[4 * i + 2] = 2;
+    sw[4 * i] = w[0]; sw[4 * i + 1] = w[1]; sw[4 * i + 2] = w[2];
+  }
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+  return g;
+}
+function legSkinned(geo, skel, mat) {
+  const m = new THREE.SkinnedMesh(skinLeg(geo), mat);
+  m.bind(skel, I4);
+  // la scarpa piegata o schiacciata resta dentro questa sfera
+  const s = geo.boundingSphere.clone(); s.radius += 0.12; m.boundingSphere = s;
+  return m;
+}
+// posizione nel mondo di un punto dello stinco (coordinate a riposo) con i pesi w, come la disegna la pelle
+const _m = new THREE.Matrix4(), _q = new THREE.Vector3();
+export function legPoint(skel, w, p, out) {
+  out.set(0, 0, 0);
+  for (let i = 0; i < 3; i++) {
+    if (w[i] <= 0) continue;
+    _m.multiplyMatrices(skel.bones[i].matrixWorld, skel.boneInverses[i]);
+    out.addScaledVector(_q.copy(p).applyMatrix4(_m), w[i]);
+  }
+  return out;
+}
 const SLOTS = [['head', 'headS'], ['torso', 'hips'], ['armUL', 'shL'], ['armFL', 'elL'], ['armUR', 'shR'], ['armFR', 'elR'], ['shinL', 'knL'], ['shinR', 'knR']];
 function addEyes(r, cs) {
   if (r.eyes) return;
@@ -250,14 +294,17 @@ function attach(r, G, level, cs) {
   for (const [k] of SLOTS) {
     const geo = G[k];
     if (!geo) continue;
-    // busto con la pelle: il torace segue il busto, l'orlo dei vestiti e le cosce seguono le gambe
-    const m = k === 'torso' ? new THREE.SkinnedMesh(geo, MAT.char) : new THREE.Mesh(geo, MAT.char);
+    // busto con la pelle: il torace segue il busto, l'orlo dei vestiti e le cosce seguono le gambe;
+    // stinchi con la pelle solo per chi ha le caviglie
+    const skel = (k === 'shinL' || k === 'shinR') && r['skel' + k[4]];
+    const m = k === 'torso' ? new THREE.SkinnedMesh(geo, MAT.char) : skel ? legSkinned(geo, skel, MAT.char) : new THREE.Mesh(geo, MAT.char);
     m.castShadow = true; m.receiveShadow = true; m.customDepthMaterial = DEPTH;
     if (k === 'torso') { m.frustumCulled = false; m.bind(r.skeleton, I4); }
     r.lod[k].addLevel(m, level ? LOD_FAR : 0, 0.08);
   }
 }
-export function makeToonRig(sp) {
+// opts.ankles: caviglie e punta delle scarpe mobili (protagonista e maranza che inseguono)
+export function makeToonRig(sp, opts = {}) {
   const cs = SPEC.get(sp.toon);
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const hips = new Hips(); hips.position.y = 0.92; body.add(hips);
@@ -277,6 +324,14 @@ export function makeToonRig(sp) {
     dirt: [0, -0.304, -0.105, -0.12], // la terra sulla punta della TN dopo il pestone
     logo: [0, -0.02, -0.0305], // insegna Sfamo sul cubo del rider
   };
+  if (opts.ankles) {
+    for (const s of ['L', 'R']) {
+      const kn = r['kn' + s], an = new THREE.Bone(), to = new THREE.Bone();
+      an.position.copy(ANK); kn.add(an); to.position.copy(TOE).sub(ANK); an.add(to);
+      r['an' + s] = an; r['to' + s] = to;
+      r['skel' + s] = new THREE.Skeleton([kn, an, to], [new THREE.Matrix4(), new THREE.Matrix4().makeTranslation(-ANK.x, -ANK.y, -ANK.z), new THREE.Matrix4().makeTranslation(-TOE.x, -TOE.y, -TOE.z)]);
+    }
+  }
   for (const [k, parent] of SLOTS) { const l = new THREE.LOD(); r[parent].add(l); r.lod[k] = l; }
   // prima il livello da lontano (si costruisce in un attimo), poi quello da vicino
   for (const level of [1, 0]) {
@@ -399,31 +454,36 @@ function dirtDecal(src) {
   g.computeBoundingSphere();
   return g;
 }
-// grumi di terra appoggiati sulla scarpa, vicino al centro dell'impronta
+// grumi di terra appoggiati sulla scarpa, vicino al centro dell'impronta (una sola geometria)
 function dirtClumps(decal) {
   const P = decal.attributes.position, N = decal.attributes.normal, R = rng(11);
   const pick = [];
   for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); if (Math.abs(x - 0.004) < 0.035 && Math.abs(z + 0.15) < 0.055) pick.push(i); }
-  const g = new THREE.Group();
-  if (!pick.length) return g;
-  const geo = new THREE.IcosahedronGeometry(1, 1);
-  const p = geo.attributes.position;
+  if (!pick.length) return null;
+  const ico = new THREE.IcosahedronGeometry(1, 1), src = ico.index ? ico.toNonIndexed() : ico;
+  const p = src.attributes.position;
   for (let i = 0; i < p.count; i++) { const k = 0.8 + 0.4 * Math.sin(p.getX(i) * 7.1 + p.getY(i) * 3.3) * Math.cos(p.getZ(i) * 5.7); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }
-  geo.computeVertexNormals();
-  const mat = bend(new THREE.MeshPhongMaterial({ color: 0x4a3423, shininess: 30, specular: 0x2a2018 }), true);
-  mat.userData = { cast: false, receive: true };
+  src.computeVertexNormals();
+  const n = src.attributes.normal, pos = [], nor = [], o = new THREE.Object3D(), N3 = new THREE.Matrix3(), v = new THREE.Vector3();
   for (let k = 0; k < 9; k++) {
     const i = pick[Math.floor(R() * pick.length)];
     const s = k === 0 ? 0.011 : 0.0028 + R() * 0.0045;
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(P.getX(i), P.getY(i), P.getZ(i));
-    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(N.getX(i), N.getY(i), N.getZ(i)));
-    m.scale.set(s * (1 + R() * 0.5), s * (k === 0 ? 0.32 : 0.6), s * (1 + R() * 0.5));
-    m.rotateY(R() * 6);
-    m.receiveShadow = true;
-    g.add(m);
+    o.position.set(P.getX(i), P.getY(i), P.getZ(i));
+    o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(N.getX(i), N.getY(i), N.getZ(i)));
+    o.scale.set(s * (1 + R() * 0.5), s * (k === 0 ? 0.32 : 0.6), s * (1 + R() * 0.5));
+    o.rotateY(R() * 6); o.updateMatrix(); N3.getNormalMatrix(o.matrix);
+    for (let j = 0; j < p.count; j++) {
+      v.fromBufferAttribute(p, j).applyMatrix4(o.matrix); pos.push(v.x, v.y, v.z);
+      v.fromBufferAttribute(n, j).applyMatrix3(N3).normalize(); nor.push(v.x, v.y, v.z);
+    }
   }
-  return g;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.computeBoundingSphere();
+  const mat = bend(new THREE.MeshPhongMaterial({ color: 0x4a3423, shininess: 30, specular: 0x2a2018 }), true);
+  mat.userData = { cast: false, receive: true };
+  return { geo: g, mat };
 }
 export function makeShoeDirt(r) {
   const g = new THREE.Group();
@@ -438,8 +498,11 @@ export function makeShoeDirt(r) {
       D = { geo, mat, clumps: dirtClumps(geo) };
       DIRT.set(r.toon, D);
     }
-    const m = new THREE.Mesh(D.geo, D.mat); m.renderOrder = 3; m.receiveShadow = true;
-    g.add(m, D.clumps.clone());
+    // con le caviglie il fango segue la scarpa che si piega e si schiaccia
+    const mk = (geo, mat) => (r.skelL ? legSkinned(geo, r.skelL, mat) : new THREE.Mesh(geo, mat));
+    const m = mk(D.geo, D.mat); m.renderOrder = 3; m.receiveShadow = true;
+    g.add(m);
+    if (D.clumps) { const c = mk(D.clumps.geo, D.clumps.mat); c.receiveShadow = true; g.add(c); }
     lv.object.add(g);
     return true;
   };

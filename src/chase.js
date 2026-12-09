@@ -31,7 +31,7 @@ export class Chase {
     const specs = POOL.crew;
     this.voices = specs.map((sp) => sp.voice || null);
     for (const sp of specs) {
-      const r = makeRig(sp); shadowize(r.root); this.scene.add(r.root); this.rigs.push(r);
+      const r = makeRig(sp, { ankles: true }); shadowize(r.root); this.scene.add(r.root); this.rigs.push(r);
       r.anim = new Blend(); r.jPrev = 0; r.landT = 9; r.rp = this.rigs.length * 0.31; r.jm = false;
       const sh = makeShadow(0.95); this.scene.add(sh); this.shadows.push(sh);
     }

@@ -16,8 +16,8 @@ export function makeShadow(size = 0.95) {
   return m;
 }
 
-export function makeRig(sp) {
-  return makeToonRig(sp);
+export function makeRig(sp, opts) {
+  return makeToonRig(sp, opts);
 }
 
 const JOINTS = ['torso', 'head', 'shL', 'shR', 'elL', 'elR', 'hipL', 'hipR', 'knL', 'knR'];

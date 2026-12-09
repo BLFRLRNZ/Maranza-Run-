@@ -1,6 +1,8 @@
 import { poseReady, makeDirt, flyPigeon, Blend, nz } from './characters.js';
 import { CLIP, playClip } from './mocap.js';
-import { makeShoeDirt } from './toon/toon.js';
+import * as THREE from 'three';
+import { makeShoeDirt, legPoint, legW } from './toon/toon.js';
+import { ankleFit, ankleTouch, anklePitch, footLow, footYaw, legIK, topSurface, sideSlope, restFoot, soleOverlap, toePivot } from './feet.js';
 const HK = 0.79 / 0.92;   // i personaggi sono un po' più bassi della scala delle clip
 const mixRot = (o, x, y, z, w) => o.set(o.x + (x - o.x) * w, o.y + (y - o.y) * w, o.z + (z - o.z) * w);
 // telefono: la sinistra lo tiene davanti al petto, la destra scrive (se both), la testa è china sullo schermo
@@ -34,6 +36,22 @@ const LEAD = { x: 0.7, z: 1.85 }, M2 = { x: 1.8, z: 2.85 }, M3 = { x: 1.35, z: 1
 const HERO_Z = -STOMP_S, HERO_X = 0.12;
 const face = (fx, fz, tx, tz) => Math.atan2(-(tx - fx), -(tz - fz));
 const ease = (x) => x * x * (3 - 2 * x);
+const backOut = (x) => 1 + 2.70158 * (x - 1) ** 3 + 1.70158 * (x - 1) ** 2;
+// pestone: il centro del tallone del protagonista va sul centro della punta della TN del Capo (coordinate dello stinco)
+// pestone: il centro della suola del protagonista (MID) va sopra la punta della TN del Capo (TOEBOX), verso la fine
+// della punta, dove la tomaia è bassa e si schiaccia (coordinate dello stinco)
+const MID = new THREE.Vector3(0, -0.43, -0.07);
+const TOEBOX = new THREE.Vector3(0, -0.36, -0.235), TOEBOX_W = legW(-0.36, -0.235);
+const _S = new Map(), _c = new THREE.Vector3(), _t = new THREE.Vector3(), _p0 = new THREE.Vector3(), _p1 = new THREE.Vector3(), _p2 = new THREE.Vector3();
+// punta della suola (dove il piede dietro fa perno)
+const TOE_PT = new THREE.Vector3(0, -0.43, -0.2), TOE_W = legW(-0.43, -0.2);
+// la punta schiacciata che torna su con un piccolo rimbalzo (x: secondi da quando il tallone si alza)
+// alza un personaggio di -low (low < 0: quanto una scarpa resta sotto il terreno)
+const raise = (root, low) => { if (low < 0) { root.position.y -= low; root.updateWorldMatrix(true, true); } };
+// col peso sul piede il protagonista avanza un poco sopra la TN, poi torna indietro mentre alza il piede
+const SHIFT = 0.05;
+const shiftW = (st) => ease(clamp((st + 0.04) / 0.2, 0, 1)) * (1 - ease(clamp((st - 0.5) / 0.33, 0, 1)));
+const springBack = (x) => (1 - ease(clamp(x / 0.1, 0, 1))) - 0.3 * Math.exp(-x * 9) * Math.sin(x * 26);
 // in menu il maranza ogni tanto alza il piede per far vedere le TN nuove, poi lo rimette giù
 const footCycle = (T) => { const c = ((T % 7) + 7) % 7; return c < 0.6 ? ease(c / 0.6) : c < 3.8 ? 1 : c < 4.4 ? 1 - ease((c - 3.8) / 0.6) : 0; };
 const setPose = (c, p, l, fov) => { c.px = p[0]; c.py = p[1]; c.pz = p[2]; c.lx = l[0]; c.ly = l[1]; c.lz = l[2]; c.fov = fov; return c; };
@@ -103,6 +121,8 @@ export class Intro {
   skip() { if (this.active && this.t < T_END) this.t = T_END; }
   finish() {
     if (this.dirt) this.dirt.visible = true;
+    // in corsa le caviglie restano dritte
+    for (const r of [this.player.rig, ...this.chase.rigs]) for (const s of ['L', 'R']) { if (r['an' + s]) r['an' + s].rotation.x = 0; if (r['to' + s]) r['to' + s].scale.set(1, 1, 1); }
     const d = this.seg0 && this.seg0.decor;
     if (d && !d.flown) { d.flown = true; for (const p of d.birds) flyPigeon(p, (Math.random() - 0.5) * 2, 1.5); }
     this.player.phone(false);
@@ -142,16 +162,14 @@ export class Intro {
       A.go(hr, 'walk', 0.4); playClip(hr, 'walk', (W.contact + (STOMP_S - HERO0) * (k - 1) / (W.stride * HK)) * W.dur);
       phoneHold(hr, 1, false);
     } else {
-      hs = STOMP_S;
+      hs = STOMP_S + (t < T_C && this.active ? SHIFT * shiftW(t - T_STOMP) : 0);
       const lift = k01(T_STOMP + 0.5, T_STOMP + 1.0);
       if (t < T_C) {
         A.go(hr, 'stomp', 0.08); playClip(hr, 'walk', W.contact * W.dur); phoneHold(hr, 1, false);
-        // guarda giù (prima la testa, poi il busto) e tira su piano il piede
-        const look = k01(T_STOMP + 0.12, T_STOMP + 0.5), up = Math.sin(Math.PI * lift);
+        // guarda giù (prima la testa, poi il busto); il piede sulla TN e poi su piano lo fa feet()
+        const look = k01(T_STOMP + 0.12, T_STOMP + 0.5);
         hr.head.rotation.x -= 0.32 * look; hr.torso.rotation.x -= 0.1 * k01(T_STOMP + 0.2, T_STOMP + 0.6);
-        hr.hipR.rotation.x = lerp(hr.hipR.rotation.x, 0, lift) + 0.5 * up; hr.knR.rotation.x = lerp(hr.knR.rotation.x, -0.05, lift) - 1.0 * up;
         hr.hipL.rotation.x = lerp(hr.hipL.rotation.x, 0, lift);
-        hy = 0.06 * (1 - lift);
       } else if (t < T_OOPS) {
         A.go(hr, 'guilty', 0.45); playClip(hr, 'idle', T + 2.2);
         // gira la testa verso il maranza e, quando urla, sussulta
@@ -182,7 +200,7 @@ export class Intro {
       else footShow(L, lerp(this.foot0 ?? 1, 1, ease(clamp(t / 0.6, 0, 1))), T, true, 1 - ease(clamp((t - T_STOMP + 0.9) / 0.6, 0, 1)));
     } else if (t < T_SHOUT) {
       // il pestone: si dispera con le mani in testa, prima fissando la scarpa sporca, poi si gira verso di lui
-      AL.go(L, 'upset', 0.15); const v = playClip(L, 'upset', t - T_STOMP + 0.1); lox = v[26] * 0.5; loz = v[27] * 0.5;
+      AL.go(L, 'upset', 0.15); const v = playClip(L, 'upset', t - T_STOMP + 0.1), pin = k01(T_STOMP + 0.6, T_STOMP + 0.95); lox = v[26] * 0.5 * pin; loz = v[27] * 0.5 * pin;
       // il piede resta sotto quello del protagonista finché lui non lo toglie, poi lo ritira
       footShow(L, 1 - k01(T_STOMP + 0.95, T_STOMP + 1.35), T, false);
       const lk = 1 - k01(T_STOMP + 0.5, T_STOMP + 1.1);
@@ -215,6 +233,97 @@ export class Intro {
       B.end(r, dt);
       this.chase.stage(i, m.x, m.z, yw, 0);
     });
+    this.feet(t);
+  }
+  // caviglie: le scarpe appoggiano sui sampietrini (niente punte dentro il terreno) e il pestone vero:
+  // il Capo posa la TN sulla punta, il tallone del protagonista ci arriva sopra e la schiaccia, poi si alza
+  // e la punta torna su con un rimbalzo
+  feet(t) {
+    const hr = this.player.rig, rigs = this.chase.rigs, L = rigs[0];
+    if (!hr.anR || !L.anL) return;
+    this.player.group.updateWorldMatrix(true, true);
+    for (const r of rigs) r.root.updateWorldMatrix(true, true);
+    const st = t - T_STOMP, act = this.active && st > -0.7 && st < T_C - T_STOMP;
+    // ---- il Capo ----
+    // il destro appoggia per bene; se nemmeno così ci sta sopra il terreno, tutto il corpo sale di quel poco
+    L.anR.rotation.x = ankleFit(L, 'R');
+    raise(L.root, Math.min(0, footLow(L, 'R')));
+    let gL = act ? 0 : ankleFit(L, 'L'), sq = 0;
+    if (act) {
+      const down = ease(clamp((st + 0.62) / 0.42, 0, 1)), up = clamp((st - 0.72) / 0.3, 0, 1);
+      gL = ankleTouch(L, 'L', 0, -1) * down * (1 - backOut(up));
+      sq = st < 0 ? 0 : st < 0.58 ? ease(Math.min(1, st / 0.06)) : springBack(st - 0.58);
+    }
+    // la punta si schiaccia sotto il peso (e si allarga un poco), poi torna su con un rimbalzo
+    L.anL.rotation.x = gL; L.toL.scale.set(1 + 0.18 * sq, 1 - 0.62 * sq, 1 + 0.05 * sq);
+    L.knL.updateWorldMatrix(false, true);
+    for (const r of rigs.slice(1)) {
+      for (const s of ['L', 'R']) r['an' + s].rotation.x = ankleFit(r, s);
+      raise(r.root, Math.min(0, footLow(r, 'L'), footLow(r, 'R')));
+    }
+    // ---- il protagonista ----
+    hr.anL.rotation.x = ankleFit(hr, 'L');
+    const sw = act ? shiftW(st) : 0;
+    if (sw > 0) {
+      // il sinistro resta dov'era mentre il corpo avanza: la punta ferma, il tallone si alza
+      const bL = -anklePitch(hr, 'L', 0) + hr.anL.rotation.x;
+      hr.knL.updateWorldMatrix(false, true);
+      legPoint(hr.skelL, TOE_W, TOE_PT, _p2); _p2.z += SHIFT * sw;
+      const b2 = toePivot(hr, 'L', _p2, TOE_PT, footYaw(hr, 'L'), bL, _p1);
+      legIK(hr, 'L', _p1, 8);
+      hr.anL.rotation.x = anklePitch(hr, 'L', b2);
+      hr.knL.updateWorldMatrix(false, true);
+      const lo = footLow(hr, 'L');
+      if (lo < 0) { _p1.y -= lo; legIK(hr, 'L', _p1, 4); hr.anL.rotation.x = anklePitch(hr, 'L', b2); }
+    }
+    const kIn = act ? ease(clamp((st + 0.34) / 0.32, 0, 1)) : 0;
+    hr.anR.rotation.z = 0;
+    if (kIn <= 0) {
+      hr.anR.rotation.x = ankleFit(hr, 'R');
+      if (sw <= 0) raise(hr.root, Math.min(0, footLow(hr, 'L'), footLow(hr, 'R')));
+      return;
+    }
+    const hip = hr.hipR.rotation, kn = hr.knR.rotation, g0 = ankleFit(hr, 'R');
+    // dove porta il piede la camminata registrata (perno della caviglia e pendenza della scarpa)
+    _p0.setFromMatrixPosition(hr.anR.matrixWorld);
+    const bClip = -anklePitch(hr, 'R', 0) + g0, yaw = footYaw(hr, 'R');
+    // la scarpa sopra la punta della TN (schiacciata o no): scende finché tocca la tomaia o il terreno e si inclina
+    // un poco di lato come la tomaia
+    topSurface(L, 'L', _S);
+    legPoint(L.skelL, TOEBOX_W, TOEBOX, _c);
+    const ax = _c.x, az = _c.z, roll = sideSlope(_S, ax, az, yaw, 0.04, 0.15);
+    // la caviglia resta morbida ma non molle: preferisce stare dritta rispetto allo stinco della posa finale,
+    // quindi prima una prova per sapere come starà lo stinco, poi la posa vera
+    const c0 = [hip.x, hip.z, kn.x];
+    let bRest = restFoot(hr, 'R', ax, az, yaw, _S, MID, _t, roll, -0.5, 0.5, bClip, 0.4);
+    legIK(hr, 'R', _t, 8);
+    bRest = restFoot(hr, 'R', ax, az, yaw, _S, MID, _t, roll, -0.5, 0.5, -anklePitch(hr, 'R', 0), 0.4);
+    hip.x = c0[0]; hip.z = c0[1]; kn.x = c0[2]; hr.hipR.updateWorldMatrix(false, true);
+    let b, rho;
+    const u = clamp((st - 0.5) / (T_C - T_STOMP - 0.5), 0, 1);
+    if (u <= 0) {
+      // ci arriva dall'alto, passando dalla camminata alla posa sulla scarpa
+      _t.y += 0.08 * (1 - ease(clamp((st + 0.34) / 0.34, 0, 1)));
+      _t.lerpVectors(_p0, _t, kIn);
+      b = lerp(bClip, bRest, kIn); rho = roll * kIn;
+    } else {
+      // poi lo tira su (prima in alto, poi indietro) e lo rimette giù sotto di sé, con la scarpa dritta
+      const hx = hip.x, kx = kn.x;
+      hip.x = 0; kn.x = -0.05; hr.hipR.updateWorldMatrix(false, true); _p1.setFromMatrixPosition(hr.anR.matrixWorld);
+      hip.x = hx; kn.x = kx;
+      const h = ease(clamp((u - 0.12) / 0.88, 0, 1)), lv = ease(Math.min(1, u / 0.45));
+      _t.set(lerp(_t.x, _p1.x, h), lerp(_t.y, _p1.y, h) + 0.14 * Math.sin(Math.PI * Math.min(1, u * 1.12)), lerp(_t.z, _p1.z, h));
+      b = lerp(bRest, 0, lv); rho = roll * (1 - lv);
+    }
+    for (let pass = 0; pass < 3; pass++) {
+      legIK(hr, 'R', _t, pass ? 4 : 8);
+      hr.anR.rotation.set(anklePitch(hr, 'R', b), 0, rho);
+      // controllo: se la suola entra ancora nella tomaia o nel terreno, su di quel tanto
+      hr.knR.updateWorldMatrix(false, true);
+      const over = soleOverlap(hr, 'R', _S);
+      if (over <= 0.001) break;
+      _t.y += over + 0.001;
+    }
   }
   // la camera non salta mai: dal menu scivola sulla camminata, entra in primo piano sulla scarpa e poi si allarga sul gruppo
   camera(t, port, dt) {

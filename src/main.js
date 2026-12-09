@@ -4,7 +4,7 @@ import { initTextures, setAniso, TEX } from './textures.js';
 import { initMaterials, MAT, CURVE, CAMPOS, shadowize } from './materials.js';
 import { initPools, HEROES, POOL, flyPigeon } from './characters.js';
 import { Track } from './track.js';
-import { PATTERNS, mkAgguato } from './obstacles.js';
+import { PATTERNS, mkAgguato, AGG, LX } from './obstacles.js';
 import { Coins, POWER, UPGRADES, UP_MAX, UP_PRICES, powerDur } from './pickups.js';
 import { t, tf, setLang, detectLang, getLang } from './i18n.js';
 import { Player } from './player.js';
@@ -13,7 +13,7 @@ import { Sound } from './audio.js';
 import { Save } from './save.js';
 import { Missions } from './missions.js';
 import { ZONES, FOG_EVENT } from './zones.js';
-import { FWD, LANE_W, HW, THREAT_TIME, CHASE_FAR, CHASE_NEAR, STAIR_H, stairOff } from './config.js';
+import { FWD, LANE_W, HW, THREAT_TIME, CHASE_FAR, CHASE_NEAR, STAIR_H, stairOff, PD, PW, GRAVITY } from './config.js';
 import { clamp, lerp, lerpAngle, pick } from './util.js';
 import { UI } from './ui.js';
 import { Intro, STOMP_S } from './intro.js';
@@ -240,25 +240,84 @@ function tut(key, text, dur) {
 }
 
 // ---------- Rallentatore: quando in salto col monopattino stendi il maranza col coltello ----------
-// Il gioco va al 20% per poco meno di tre secondi; la telecamera ti gira intorno di 360° e finisce di nuovo
-// dietro di te, esattamente dove sarebbe stata, così si riparte senza andare alla cieca.
-const SLOW = { dur: 2.8, ts: 0.24 };
+// Appena si capisce che lo prenderai (sei in salto col monopattino e lui ti aspetta nella tua corsia) il gioco
+// rallenta e la telecamera comincia a girarti intorno: quando il monopattino lo colpisce è proprio di lato,
+// poi continua il giro (360° in tutto) e finisce di nuovo dietro di te, esattamente dove sarebbe stata,
+// così si riparte senza andare alla cieca.
+const SLOW = { ts: 0.24, pre: 0.26, post: 2.4 };
 let slowmo = null;
 const sst = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
-const slowTs = () => { const u = slowmo.t / slowmo.dur; return lerp(1, SLOW.ts, sst(0, 0.05, u) * (1 - sst(0.84, 0.98, u))); };
-function startSlowmo(ob) { slowmo = { t: 0, dur: SLOW.dur, ob, dir: Math.random() < 0.5 ? 1 : -1 }; snd.slowIn(); }
+// la velocità del gioco: scende subito, risale alla fine del giro
+const slowTs = () => {
+  const S = slowmo, out = S.pre ? 0 : sst(S.post - 0.45, S.post - 0.06, S.t - S.t0);
+  return lerp(1, SLOW.ts, sst(0, 0.14, S.t) * (1 - out));
+};
+// distanza (in metri di corsa) dal punto in cui il monopattino tocca il maranza
+const toContact = (ob) => ob.sLand - 0.6 - PD - player.s;
+// il colpo arriva? in salto col monopattino, lui atterrato nella tua corsia, e quando lo raggiungi sei ancora in aria
+function strikeAhead() {
+  if (slowmo || state !== 'run' || !player.alive || player.turbo <= 0 || !player.air || !(player.v > 1)) return;
+  for (const ob of player.seg.obs) {
+    if (ob.kind !== 'agguato' || ob.hit || ob.done || ob.tau < 0 || ob.target === null) continue;
+    const d = toContact(ob), tc = d / player.v;
+    if (d <= 0 || tc > SLOW.pre || ob.tau + tc < AGG.land) continue;
+    if (Math.abs(player.lane * LANE_W - LX(ob.target)) > 0.5 + PW) continue;
+    if (player.y + player.vy * tc - 0.5 * GRAVITY * tc * tc < 0.3) continue;
+    startSlowmo(ob, d);
+    return;
+  }
+}
+// la telecamera va dalla parte opposta a quella dove il maranza vola via: c'è più spazio (dalla sua parte c'è
+// l'edicola da cui è saltato fuori) e si vedono tutti e due. dir = 1: a sinistra del giocatore
+function startSlowmo(ob, d0) {
+  slowmo = { t: 0, t0: 0, ob, d0, pre: d0 > 0, post: SLOW.post, dir: ob.side > 0 ? 1 : -1, ang: 0, angV: 0, near: 0, m0: 1, abort: false };
+  snd.slowIn();
+}
+// il colpo: da qui il giro continua (alla stessa velocità) fino a tornare dietro
+function slowHit(ob) {
+  if (slowmo && slowmo.ob === ob && slowmo.pre) {
+    const S = slowmo;
+    S.pre = false; S.t0 = S.t;
+    S.m0 = clamp(Math.abs(S.angV) * S.post / (1.5 * Math.PI), 0.3, 2.2);
+  } else if (!slowmo) startSlowmo(ob, 0);
+}
+// se il colpo non arriva (succede altro), la telecamera torna dietro in fretta
+function slowAbort() {
+  const S = slowmo;
+  if (!S || !S.pre) return;
+  S.pre = false; S.abort = true; S.t0 = S.t; S.post = 0.6; S.ang0 = S.ang; S.near0 = S.near;
+}
 function endSlowmo(quiet = false) {
   if (!slowmo) return;
+  const ok = !slowmo.abort;
   slowmo = null;
-  if (!quiet && state === 'run') { snd.slowOut(); UI.toast(t('STESO!'), '#ffd21f', 1.5); }
+  if (!quiet && ok && state === 'run') { snd.slowOut(); UI.toast(t('STESO!'), '#ffd21f', 1.5); }
 }
-function orbitCam(b, o) {
-  const u = clamp(slowmo.t / slowmo.dur, 0, 1);
-  const e = u * u * u * (u * (u * 6 - 15) + 10);
-  const ang = e * Math.PI * 2 * slowmo.dir;
-  const near = sst(0, 0.2, u) * (1 - sst(0.76, 0.97, u));
-  // centro del giro: tra te e il maranza che vola via, così nell'inquadratura ci siete tutti e due
-  slowmo.ob.rigs[0].hips.getWorldPosition(_v);
+// angolo del giro e quanto la telecamera si avvicina, nelle tre fasi
+function orbitPhase() {
+  const S = slowmo;
+  if (S.pre) {
+    // fino al colpo il giro segue la strada che manca: a contatto è a 90°, cioè di lato
+    const p = clamp(1 - toContact(S.ob) / S.d0, 0, 1);
+    return [S.dir * Math.PI * 0.5 * p * p, sst(0, 1, p)];
+  }
+  const u = clamp((S.t - S.t0) / S.post, 0, 1);
+  if (S.abort) { const k = 1 - sst(0, 1, u); return [S.ang0 * k, S.near0 * k]; }
+  if (S.d0 <= 0) {
+    // colpo arrivato senza preavviso: giro intero da dietro
+    const e = u * u * u * (u * (u * 6 - 15) + 10);
+    return [e * Math.PI * 2 * S.dir, sst(0, 0.2, u) * (1 - sst(0.76, 0.97, u))];
+  }
+  // da 90° a 360°: parte alla velocità che aveva e rallenta fino a fermarsi dietro di te
+  const g = -2 * u * u * u + 3 * u * u + (u * u * u - 2 * u * u + u) * S.m0;
+  return [S.dir * (Math.PI * 0.5 + Math.PI * 1.5 * g), 1 - sst(0.72, 0.97, u)];
+}
+function orbitCam(b, o, dt) {
+  const S = slowmo, [ang, near] = orbitPhase();
+  if (dt > 0) S.angV = (ang - S.ang) / dt;
+  S.ang = ang; S.near = near;
+  // centro del giro: tra te e il maranza, così nell'inquadratura ci siete tutti e due
+  S.ob.rigs[0].hips.getWorldPosition(_v);
   let mx = _v.x - player.wx, mz = _v.z - player.wz;
   const md = Math.hypot(mx, mz), mk = md > 6 ? 6 / md : 1; mx *= mk * 0.42 * near; mz *= mk * 0.42 * near;
   const cx = player.wx + mx, cz = player.wz + mz, cy = (player.gy || 0) + 0.95 + Math.max(0, player.y) * 0.45;
@@ -302,11 +361,13 @@ const game = {
       case 'shield': snd.shield(); UI.toast(t('Il panettone ti ha salvato!'), '#f2b23a', 1.8); stat('shields'); break;
       // il maranza col coltello: monopattino rubato, tasche svuotate, oppure steso al volo
       case 'stolen':
+        slowAbort();
         snd.crash(); snd.stumble(); shakeAmt = 0.45; bubbleNext = 0; feetDust(12, 0.9, 0.24, -0.6);
         UI.toast(t('Ti ha fregato il monopattino!'), '#ff6a13', 2.0);
         ambush = data; UI.bubble(t(say.thiefScooter()), 2.2, 'bubble3');
         break;
       case 'robbed': {
+        slowAbort();
         const n = runCoins; runCoins = 0; ambush = data;
         if (n > 0) {
           player.rig.torso.getWorldPosition(_v);
@@ -316,7 +377,7 @@ const game = {
         break;
       }
       case 'strike': {
-        startSlowmo(data);
+        slowHit(data);
         snd.bonk(); snd.punch(); shakeAmt = 0.22;
         data.rigs[0].root.getWorldPosition(_v); _v.y += 1.1;
         fx.sparks(_v.x, _v.y, _v.z, 12, '#fff3b0', 4);
@@ -584,7 +645,7 @@ function updateCamera(dt) {
   else if (state === 'scene') Object.assign(camT, intro.cam);
   else if (state === 'run' || state === 'pause') {
     runCam(state === 'pause' ? 0 : dt, tmpA);
-    if (slowmo) orbitCam(tmpA, camT);
+    if (slowmo) orbitCam(tmpA, camT, dt);
     else if (camBlend < 1 && blendSrc) { const k = ease(camBlend); for (const key in camT) camT[key] = lerp(blendSrc[key], tmpA[key], k); }
     else Object.assign(camT, tmpA);
   } else if (state === 'dying' || state === 'over') {
@@ -631,7 +692,13 @@ function step(dt) {
   if (state === 'pause') { updateCamera(0); CAMPOS.value.copy(camera.position); placeSun(); renderer.render(scene, camera); return; }
   // al rallentatore il mondo va piano (dt del gioco), la telecamera e la misura delle prestazioni no (rdt)
   const rdt = dt;
-  if (slowmo) { slowmo.t += rdt; if (slowmo.t >= slowmo.dur || state !== 'run') endSlowmo(state !== 'run'); }
+  if (slowmo) {
+    const S = slowmo;
+    S.t += rdt;
+    // il colpo previsto non è arrivato (o il maranza non c'è più): si torna dietro
+    if (S.pre && (S.t > 2.5 || toContact(S.ob) < -1 || (S.ob.hit && !S.ob.strike) || !player.alive)) slowAbort();
+    if (state !== 'run' || (!S.pre && S.t - S.t0 >= S.post)) endSlowmo(state !== 'run');
+  }
   if (slowmo) dt = rdt * slowTs();
   T += dt;
   TEX.water.offset.set(T * 0.03, T * 0.06);
@@ -652,6 +719,7 @@ function step(dt) {
       if (camBlend > 0.35) player.locked = false;
     }
     fx.carry(fwdX() * player.v, fwdZ() * player.v);
+    strikeAhead();
     player.update(dt, game);
     player.visual(dt, T);
     chase.update(dt, T, player, player.speed);
@@ -681,7 +749,7 @@ function step(dt) {
     brawlStep(dt);
   }
   // monete
-  const got = coins.update(T, dt, player, state === 'run' && player.magnet > 0);
+  const got = coins.update(T, dt, player, state === 'run' && player.magnet > 0, slowmo ? camera.position : null);
   if (got && state === 'run') { const n = got * (viral > 0 ? 2 : 1); runCoins += n; snd.coin(); stat('coinsRun', n); stat('coins', n); }
   // scintille dove hai preso le monete
   for (let i = 0; i < coins.popped.length; i += 3) fx.sparks(coins.popped[i], coins.popped[i + 1], coins.popped[i + 2], 5, viral > 0 ? '#ff8fd0' : '#ffe066', 2.6);

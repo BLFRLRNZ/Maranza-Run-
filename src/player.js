@@ -53,7 +53,7 @@ export class Player {
   }
   setHero(spec) {
     if (this.rig) this.group.remove(this.rig.root);
-    this.rig = makeRig(spec);
+    this.rig = makeRig(spec, { ankles: true });
     this.group.add(this.rig.root);
     if (this.phoneOn) this.phone(true);
     if (spec.backpack === 'cube') {

@@ -25,7 +25,7 @@ export class Coins {
     this.list = [];
     this.dead = 0;
     scene.add(this.mesh);
-    this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._p = new THREE.Vector3(); this._s = new THREE.Vector3(1, 1, 1); this._y = new THREE.Vector3(0, 1, 0);
+    this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._p = new THREE.Vector3(); this._s = new THREE.Vector3(1, 1, 1); this._sk = new THREE.Vector3(); this._y = new THREE.Vector3(0, 1, 0);
   }
   add(seg, s, x, y) {
     if (!this.free.length) return;
@@ -42,7 +42,8 @@ export class Coins {
   releaseSeg(seg) { for (const c of seg.coins) if (c.state !== 2) this.kill(c); seg.coins.length = 0; }
   clear() { for (const c of this.list) if (c.state !== 2) this.kill(c); this.list = []; this.dead = 0; this.mesh.count = 0; this.mesh.instanceMatrix.needsUpdate = true; }
   // restituisce il numero di monete raccolte in questo fotogramma
-  update(t, dt, pl, magnet) {
+  // cam: posizione della telecamera; le monete che le passano proprio davanti (nel giro al rallentatore) si rimpiccioliscono
+  update(t, dt, pl, magnet, cam = null) {
     let got = 0;
     const px = pl.wx, pz = pl.wz, py = (pl.gy || 0) + pl.y + 0.9;
     for (const c of this.list) {
@@ -62,7 +63,12 @@ export class Coins {
       }
       this._q.setFromAxisAngle(this._y, t * 3.2 + c.ph);
       this._p.set(c.wx, c.wy + Math.sin(t * 2.5 + c.ph) * 0.06, c.wz);
-      this._m.compose(this._p, this._q, this._s);
+      let sc = this._s;
+      if (cam) {
+        const d = this._p.distanceTo(cam);
+        if (d < 1.6) { const k = Math.min(1, Math.max(0, (d - 0.6) / 1.0)); sc = this._sk.copy(this._s).multiplyScalar(Math.max(1e-3, k * k * (3 - 2 * k))); }
+      }
+      this._m.compose(this._p, this._q, sc);
       this.mesh.setMatrixAt(c.slot, this._m);
     }
     // si disegnano solo le istanze fino all'ultima occupata
