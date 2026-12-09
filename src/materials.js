@@ -89,13 +89,13 @@ export function initMaterials() {
   MAT.metroCeil = new THREE.MeshBasicMaterial({ map: TEX.metroCeil, color: 0x8a8a8a });
   MAT.galleria = L({ map: TEX.galleria });
   MAT.duomo = L({ map: TEX.duomo, vertexColors: true });
+  // marmo bianco che resta luminoso anche controluce (il sole in piazza arriva da dietro la facciata)
+  MAT.duomo.color.setRGB(1.3, 1.28, 1.25);
   MAT.fence = L({ map: TEX.fence, alphaTest: 0.5, side: THREE.DoubleSide });
   MAT.rail = L({ map: TEX.railing, alphaTest: 0.5, side: THREE.DoubleSide });
   MAT.vault = L({ map: TEX.vault, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   MAT.signs = L({ map: TEX.signs });
   MAT.signsLit = new THREE.MeshBasicMaterial({ map: TEX.signs });
-  MAT.tramSide = L({ map: TEX.tramSide });
-  MAT.tramFront = L({ map: TEX.tramFront });
   MAT.shadow = new THREE.MeshBasicMaterial({ map: TEX.blob, transparent: true, depthWrite: false });
   MAT.glowSprite = new THREE.SpriteMaterial({ map: TEX.glow, color: 0xffd86b, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   MAT.coin = new THREE.MeshPhongMaterial({ color: 0xffc21f, emissive: 0x6a4200, specular: 0xfff2b8, shininess: 70 });
@@ -114,7 +114,7 @@ export function initMaterials() {
   MAT.trail = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
   MAT.skyline = new THREE.MeshBasicMaterial({ map: TEX.skyline, transparent: true, depthWrite: false, fog: false, color: 0x9fb0c4, opacity: 0.75, side: THREE.BackSide });
   // chi fa ombra e chi la riceve: i palazzi fanno ombra sulla strada, i pavimenti la ricevono soltanto
-  for (const k of ['prop', 'char', 'brick', 'galleria', 'duomo', 'tramSide', 'tramFront', 'metroWall']) if (MAT[k]) flag(MAT[k], true, true, k === 'brick' || k === 'galleria' || k === 'duomo' || k === 'metroWall');
+  for (const k of ['prop', 'char', 'brick', 'galleria', 'duomo', 'metroWall']) if (MAT[k]) flag(MAT[k], true, true, k === 'brick' || k === 'galleria' || k === 'duomo' || k === 'metroWall');
   for (const f of [...Object.values(MAT.facade), ...Object.values(MAT.groundFloor)]) flag(f, true, true, true);
   for (const k of ['pave', 'lastre', 'sidewalk', 'terrazzo', 'mosaic', 'dirt', 'water', 'fence', 'rail', 'signs', 'graffiti', 'stationWall']) if (MAT[k]) flag(MAT[k], false, true);
   if (MAT.metroCeil) flag(MAT.metroCeil, true, false, true);

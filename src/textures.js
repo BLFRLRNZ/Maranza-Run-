@@ -296,19 +296,35 @@ function paintTerrazzo() {
   return mkTex(c);
 }
 function paintMosaic() {
-  const S = 512, c = cv(S, S), x = c.getContext('2d');
-  x.fillStyle = '#eadfc6'; x.fillRect(0, 0, S, S);
-  for (let gy = 0; gy < 4; gy++) for (let gx = 0; gx < 4; gx++) {
-    const cx = gx * 128 + 64, cy = gy * 128 + 64;
-    x.fillStyle = '#2b2a28'; x.fillRect(gx * 128, gy * 128, 128, 4); x.fillRect(gx * 128, gy * 128, 4, 128);
-    x.fillStyle = (gx + gy) % 2 ? '#a3392b' : '#c4944a';
-    x.beginPath();
-    for (let a = 0; a < 8; a++) { const an = (a / 8) * Math.PI * 2 + Math.PI / 8; x.lineTo(cx + Math.cos(an) * 46, cy + Math.sin(an) * 46); }
-    x.closePath(); x.fill();
-    x.fillStyle = '#eadfc6'; x.beginPath(); x.arc(cx, cy, 26, 0, Math.PI * 2); x.fill();
-    x.fillStyle = '#2b2a28'; x.beginPath(); x.arc(cx, cy, 8, 0, Math.PI * 2); x.fill();
+  // pavimento a mosaico della Galleria: lastre color crema, rosoni con la stella a otto punte,
+  // fasce rosse a greca tra i riquadri (la texture si ripete senza giunte: 512 px = 4 m, un riquadro = 2 m)
+  const S = 512, P = 256, c = cv(S, S), x = c.getContext('2d');
+  x.fillStyle = '#eee4cf'; x.fillRect(0, 0, S, S);
+  for (let gy = 0; gy < 2; gy++) for (let gx = 0; gx < 2; gx++) {
+    const ox = gx * P, oy = gy * P, cx = ox + P / 2, cy = oy + P / 2, alt = (gx + gy) % 2;
+    x.fillStyle = '#e4d6bb'; x.fillRect(ox + 34, oy + 34, P - 68, P - 68);
+    x.strokeStyle = '#6f5f4e'; x.lineWidth = 3; x.strokeRect(ox + 34, oy + 34, P - 68, P - 68);
+    x.fillStyle = '#7d8a91';
+    for (const [qx, qy] of [[ox + 34, oy + 34], [ox + P - 34, oy + 34], [ox + 34, oy + P - 34], [ox + P - 34, oy + P - 34]]) { x.beginPath(); x.arc(qx, qy, 14, 0, Math.PI * 2); x.fill(); }
+    x.fillStyle = '#5c676e'; x.beginPath(); x.arc(cx, cy, 84, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#f2e9d6'; x.beginPath(); x.arc(cx, cy, 73, 0, Math.PI * 2); x.fill();
+    x.fillStyle = alt ? '#9e4836' : '#c49e5a';
+    x.beginPath(); for (let k = 0; k < 16; k++) { const r = k % 2 ? 31 : 68, an = (k / 16) * Math.PI * 2 + Math.PI / 8; x.lineTo(cx + Math.cos(an) * r, cy + Math.sin(an) * r); } x.closePath(); x.fill();
+    x.fillStyle = alt ? '#c49e5a' : '#9e4836'; x.beginPath(); x.arc(cx, cy, 21, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#2b2622'; x.beginPath(); x.arc(cx, cy, 6, 0, Math.PI * 2); x.fill();
   }
-  speckle(x, S, S, 14);
+  // fasce a greca centrate sui bordi dei riquadri (anche sul bordo della texture, per la ripetizione)
+  for (const pos of [0, P, S]) {
+    x.fillStyle = '#86392b'; x.fillRect(pos - 12, 0, 24, S); x.fillRect(0, pos - 12, S, 24);
+  }
+  x.fillStyle = '#efe4cc';
+  for (const pos of [0, P, S]) for (let k = 4; k < S; k += 16) { x.fillRect(pos - 4, k, 8, 8); x.fillRect(k, pos - 4, 8, 8); }
+  x.fillStyle = '#231f1c';
+  for (const pos of [0, P, S]) for (const e of [-12, 10]) { x.fillRect(pos + e, 0, 2, S); x.fillRect(0, pos + e, S, 2); }
+  // tessere: una trama fine appena visibile
+  x.fillStyle = 'rgba(60,40,20,0.05)';
+  for (let k = 0; k < S; k += 6) { x.fillRect(k, 0, 1, S); x.fillRect(0, k, S, 1); }
+  speckle(x, S, S, 12);
   return mkTex(c);
 }
 function paintWater() {
@@ -393,19 +409,32 @@ function paintGalleria() {
 }
 function paintDuomo() {
   const S = 256, c = cv(S, S), x = c.getContext('2d');
-  const base = '#eee6dc';
+  // marmo di Candoglia: bianco caldo con nuvole rosate e grigie (si ripete senza giunte)
+  const base = '#f5efe8';
   x.fillStyle = base; x.fillRect(0, 0, S, S);
-  speckle(x, S, S, 10);
-  for (let k = 0; k < 40; k++) { x.fillStyle = 'rgba(214,170,160,0.08)'; x.fillRect(Math.random() * S, Math.random() * S, 20 + Math.random() * 40, 6 + Math.random() * 20); }
-  for (let px = 8; px < S; px += 16) { x.fillStyle = '#d6cbbd'; x.fillRect(px, 0, 2, S); x.fillStyle = '#faf7f2'; x.fillRect(px + 2, 0, 1.5, S); }
-  for (let row = 0; row < 2; row++) for (let col = 0; col < 4; col++) {
-    const cx = col * 64 + 32, top = row * 128 + 30;
-    x.fillStyle = '#d4c7b6';
-    x.beginPath(); x.moveTo(cx - 12, top + 70); x.lineTo(cx - 12, top + 14); x.lineTo(cx, top); x.lineTo(cx + 12, top + 14); x.lineTo(cx + 12, top + 70); x.closePath(); x.fill();
-    x.fillStyle = '#f7f2ea'; x.fillRect(cx - 4, top + 24, 8, 34); x.beginPath(); x.arc(cx, top + 20, 5, 0, Math.PI * 2); x.fill();
-    x.fillStyle = '#e2d7c8'; x.fillRect(cx - 14, top + 72, 28, 5);
+  for (let k = 0; k < 28; k++) {
+    const px = Math.random() * S, py = Math.random() * S, r = 18 + Math.random() * 46;
+    const col = Math.random() < 0.6 ? '226,186,176' : '196,192,188';
+    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
+      const g = x.createRadialGradient(px + ox, py + oy, 0, px + ox, py + oy, r);
+      g.addColorStop(0, `rgba(${col},0.18)`); g.addColorStop(1, `rgba(${col},0)`);
+      x.fillStyle = g; x.fillRect(px + ox - r, py + oy - r, 2 * r, 2 * r);
+    }
   }
-  x.fillStyle = '#ddd2c4'; x.fillRect(0, 124, S, 6);
+  speckle(x, S, S, 7);
+  // corsi dei conci: giunti orizzontali appena accennati
+  for (let y = 0; y < S; y += 16) { x.fillStyle = 'rgba(160,140,120,0.16)'; x.fillRect(0, y, S, 1); x.fillStyle = 'rgba(255,255,255,0.3)'; x.fillRect(0, y + 1, S, 1); }
+  // archetti ciechi: lesene sottili che finiscono a sesto acuto, il "pizzo" del Duomo (ombra a destra, luce a sinistra)
+  for (let col = 0; col < 8; col++) for (const top of [10, 138]) {
+    const cx = col * 32 + 16, h = 110;
+    x.strokeStyle = 'rgba(140,118,100,0.42)'; x.lineWidth = 2;
+    x.beginPath(); x.moveTo(cx + 11, top + h); x.lineTo(cx + 11, top + 22); x.quadraticCurveTo(cx + 11, top + 6, cx, top); x.quadraticCurveTo(cx - 11, top + 6, cx - 11, top + 22); x.lineTo(cx - 11, top + h); x.stroke();
+    x.strokeStyle = 'rgba(255,255,255,0.75)'; x.lineWidth = 1.5;
+    x.beginPath(); x.moveTo(cx - 9.3, top + h); x.lineTo(cx - 9.3, top + 22); x.quadraticCurveTo(cx - 9.3, top + 8, cx, top + 2.6); x.stroke();
+    x.fillStyle = 'rgba(150,128,110,0.32)'; x.beginPath(); x.arc(cx, top + 17, 3.6, 0, Math.PI * 2); x.fill();
+  }
+  x.fillStyle = 'rgba(150,130,110,0.25)'; x.fillRect(0, 124, S, 3); x.fillStyle = 'rgba(255,255,255,0.5)'; x.fillRect(0, 127, S, 2);
+  // angolo liscio per i dettagli senza disegno
   x.fillStyle = base; x.fillRect(0, S - 8, 8, 8);
   return mkTex(c);
 }
@@ -451,7 +480,7 @@ export const SIGN = {
   ALIMENTARI: 8, OSTERIA: 9, TRATTORIA: 10, CAFFE: 11, PASTICCERIA: 12, EDICOLA: 13, VINI: 14, PARRUCCHIERE: 15,
   LAVORI: 16, METRO: 17, USCITA: 18, DUOMO: 19, CAIROLI: 20, CORDUSIO: 21, AWN_R: 22, AWN_G: 23,
   AWN_B: 24, AWN_Y: 25, P1: 26, P2: 27, P3: 28, P4: 29, CARD: 30, SFAMO: 31,
-  TRAM: 32, CAPOLINEA: 33, FERMATA: 34, ATTENTI: 35,
+  TRAM: 32, CAPOLINEA: 33, FERMATA: 34, ATTENTI: 35, LINEA: 36,
 };
 const SIGN_DEF = [
   ['BAR', '#1f5a3d', '#f6efd8'], ['PANETTERIA', '#7a4a24', '#f8e9cc'], ['FARMACIA', '#ffffff', '#1d8a3e', 'cross'], ['TABACCHI', '#1c2f6b', '#ffffff', 'T'],
@@ -463,6 +492,7 @@ const SIGN_DEF = [
   ['', '#2b4f87', '#f5efe4', 'awning'], ['', '#c79a3c', '#f5efe4', 'awning'], ['CONCERTO', '#e8487f', '#1b1030', 'poster'], ['SALDI', '#ffd21f', '#c4161c', 'poster'],
   ['MOSTRA', '#2b4f87', '#f2ede3', 'poster'], ['APERITIVO', '#17a398', '#fff6e0', 'poster'], ['ABBONAMENTO', '#ffffff', '#d8261c', 'card'], ['SFAMO', '#e2482d', '#ffffff', 'logo'],
   ['TRAM', '#ee7d22', '#ffffff', 'tram'], ['CAPOLINEA', '#ffd21f', '#1d1d1d', 'tram'], ['FERMATA', '#ffd21f', '#1d1d1d', 'tram'], ['ATTENTI AL TRAM', '#ffd21f', '#111111', 'stripes'],
+  ['1  DUOMO', '#0d0d0d', '#ffae2b', 'led'],
 ];
 const SIGN_ROWS = Math.ceil(SIGN_DEF.length / 4);
 function paintSigns() {
@@ -490,6 +520,16 @@ function paintSigns() {
       x.fillStyle = '#fff'; x.font = '900 22px Arial Black, Arial'; x.fillText('M', ox + 13, oy + 42);
       x.fillStyle = fg; fitText(x, txt, 190, 22); x.textBaseline = 'middle'; x.fillText(txt, ox + 46, oy + 33);
       x.restore(); return;
+    }
+    if (kind === 'led') {
+      // indicatore di linea del tram: testo arancione a matrice di puntini
+      x.fillStyle = fg; x.textBaseline = 'middle'; x.textAlign = 'center';
+      fitText(x, txt, 236, 46, 'Arial Black, Arial, Helvetica, sans-serif', '900');
+      x.shadowColor = fg; x.shadowBlur = 8; x.fillText(txt, ox + 128, oy + 35); x.shadowBlur = 0;
+      x.fillStyle = 'rgba(0,0,0,0.6)';
+      for (let k = 0; k < 256; k += 4) x.fillRect(ox + k, oy, 1.6, 64);
+      for (let k = 0; k < 64; k += 4) x.fillRect(ox, oy + k, 256, 1.6);
+      x.textAlign = 'left'; x.restore(); return;
     }
     if (kind === 'metro') {
       x.fillStyle = '#fff'; x.font = '900 48px Arial Black, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
@@ -525,34 +565,6 @@ export function signUV(i) {
   const col = i % 4, row = Math.floor(i / 4);
   const e = 1.5 / 1024, f = 1.5 / (64 * SIGN_ROWS);
   return [col / 4 + e, 1 - (row + 1) / SIGN_ROWS + f, (col + 1) / 4 - e, 1 - row / SIGN_ROWS - f];
-}
-
-// ---------- Tram ----------
-function paintTramSide() {
-  const W = 512, H = 128, c = cv(W, H), x = c.getContext('2d');
-  x.fillStyle = '#ee7d22'; x.fillRect(0, 0, W, H); speckle(x, W, H, 6);
-  x.fillStyle = '#c85f12'; x.fillRect(0, 0, W, 6);
-  x.fillStyle = '#f3e6c8'; x.fillRect(0, 70, W, 6);
-  x.fillStyle = '#2d2d2d'; x.fillRect(0, 110, W, 18);
-  for (let k = 0; k < 10; k++) {
-    const wx = 10 + k * 50, door = k === 2 || k === 7;
-    const g = x.createLinearGradient(0, 20, 0, 64); g.addColorStop(0, '#9fb0bb'); g.addColorStop(1, '#2a333b');
-    x.fillStyle = g;
-    if (door) { x.fillRect(wx, 20, 40, 88); x.fillStyle = '#c85f12'; x.fillRect(wx + 19, 20, 2, 88); }
-    else x.fillRect(wx, 22, 42, 40);
-  }
-  return mkTex(c);
-}
-function paintTramFront() {
-  const W = 128, H = 128, c = cv(W, H), x = c.getContext('2d');
-  x.fillStyle = '#ee7d22'; x.fillRect(0, 0, W, H);
-  x.fillStyle = '#151515'; x.fillRect(34, 6, 60, 18);
-  x.fillStyle = '#fff'; x.font = '900 16px Arial'; x.textAlign = 'center'; x.fillText('1', 64, 21);
-  const g = x.createLinearGradient(0, 28, 0, 70); g.addColorStop(0, '#a8b9c4'); g.addColorStop(1, '#273038');
-  x.fillStyle = g; x.fillRect(10, 28, 52, 42); x.fillRect(66, 28, 52, 42);
-  x.fillStyle = '#f3e6c8'; x.fillRect(0, 76, W, 6);
-  x.fillStyle = '#2d2d2d'; x.fillRect(0, 110, W, 18);
-  return mkTex(c);
 }
 
 // ---------- Skyline lontano ----------
@@ -669,8 +681,6 @@ export function initTextures() {
   TEX.glow = radial('rgba(255,255,255,1)', 'rgba(255,255,255,0)');
   TEX.signs = paintSigns();
   TEX.graffiti = paintGraffiti();
-  TEX.tramSide = paintTramSide();
-  TEX.tramFront = paintTramFront();
   TEX.skyline = paintSkyline();
   TEX.camo = paintCamo(); TEX.camo.repeat.set(4, 1);
   TEX.emblem = paintEmblem();

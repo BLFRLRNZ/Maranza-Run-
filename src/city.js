@@ -9,7 +9,9 @@ import { rand, randInt, pick, chance } from './util.js';
 // Raccoglie le geometrie per materiale e crea una mesh per materiale
 const _hc = new THREE.Color();
 export class Buckets {
-  constructor() { this.m = new Map(); this.halos = []; }
+  constructor() { this.m = new Map(); this.halos = []; this.placed = []; }
+  // modello già pronto (geometrie condivise, costruite una volta e mai liberate) messo in scena con una matrice
+  place(parts, matrix) { this.placed.push([parts, matrix]); }
   // alone luminoso intorno a una luce (visibile soprattutto la sera e in metro)
   halo(x, y, z, size, hex = '#ffd9a0') { _hc.set(hex); this.halos.push(x, y, z, size, _hc.r, _hc.g, _hc.b); }
   get(mat) {
@@ -28,6 +30,13 @@ export class Buckets {
       group.add(pts);
       this.halos = [];
     }
+    for (const [parts, mx] of this.placed) for (const [geo, mat] of parts) {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.matrix.copy(mx); mesh.matrixAutoUpdate = false;
+      if (mat.transparent) mesh.renderOrder = 2;
+      group.add(mesh);
+    }
+    this.placed = [];
     for (const [mat, b] of this.m) {
       if (b.empty) continue;
       const geo = b.build();

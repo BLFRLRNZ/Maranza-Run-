@@ -7,6 +7,7 @@ import { rand, pick, chance, weighted } from './util.js';
 import { makeRig, POOL, poseDance, poseFilm, poseIdle, poseFall, poseAngry, poseKnifeReady, poseLeap, poseStab, poseGuard, poseSalute, poseClap, poseShock, makeKnife, makeSelfieStick, makePigeon, updatePigeon, flyPigeon, makeShadow } from './characters.js';
 import { Buckets, METRO_H, stopSign } from './city.js';
 import { playClip } from './mocap.js';
+import { buildTram } from './tram.js';
 
 // Ostacoli: geometrie modello create una volta e riusate
 export const LX = (l) => l * LANE_W;
@@ -109,21 +110,23 @@ const concaParts = () => tpl('conca', (B) => {
   p.color('#5e4128');
   for (const sx of [-1, 1]) { p.add(PRIM.box, M(sx * (HW - 0.4), wy + 0.6, -L / 2, 0, 0, 0, 0.3, 1.5, L - 0.2)); p.add(PRIM.box, M(sx * (HW + 1.2), 0.75, -L / 2 + 1.6, 0, 0, 0, 2.6, 0.18, 0.18)); }
 });
-const tramParts = () => tpl('tram', (B) => {
-  const x0 = -1.15, x1 = 1.15, y0 = 0.45, y1 = 3.25, z0 = -6.5, z1 = 6.5;
-  const s = B.get(MAT.tramSide), f = B.get(MAT.tramFront);
-  s.box(x0, y0, z0, x1, y1, z1, 'px nx', () => [0, 0, 1, 1]);
-  f.box(x0, y0, z0, x1, y1, z1, 'pz nz', () => [0, 0, 1, 1]);
-  const p = B.get(MAT.prop);
-  p.color('#d8d2c4'); p.box(x0 + 0.05, y1, z0 + 0.1, x1 - 0.05, y1 + 0.18, z1 - 0.1, 'py px nx pz nz');
-  p.color('#2a2a2a'); p.box(-0.9, 0.05, z0 + 1, 0.9, y0, z1 - 1, 'px nx pz nz');
-  p.color('#3a3a3a');
-  p.add(PRIM.box, M(0, y1 + 0.55, 0, 0.55, 0, 0, 0.05, 1.1, 0.05)); p.add(PRIM.box, M(0, y1 + 0.55, 0, -0.55, 0, 0, 0.05, 1.1, 0.05));
-  p.add(PRIM.box, M(0, y1 + 1.05, 0, 0, 0, 0, 1.4, 0.05, 0.08));
-  p.color('#1d1d1d'); p.box(x0 - 0.05, 0.3, z1, x1 + 0.05, 0.55, z1 + 0.15, 'pz py px nx');
-  const g = B.get(MAT.glow); g.color('#fff3c4'); for (const x of [-0.75, 0.75]) g.add(PRIM.sphLo, M(x, 0.95, z1 + 0.02, 0, 0, 0, 0.13));
-  g.color('#ff3b30'); for (const x of [-0.75, 0.75]) g.add(PRIM.sphLo, M(x, 0.95, z0 - 0.02, 0, 0, 0, 0.1));
-});
+const tramParts = () => tpl('tram', buildTram);
+// ombrellone da bar: otto spicchi a colori alterni, falde con la punta, pomolo in cima
+function umbrella(p, y, r, c1, c2, n = 8) {
+  const top = y + 0.5, mid = 0.52, ym = y + 0.3;
+  const P = (k, rr, yy) => { const an = (k / n) * Math.PI * 2 + Math.PI / n; return [Math.cos(an) * rr, yy, Math.sin(an) * rr]; };
+  for (let k = 0; k < n; k++) {
+    const a = P(k, r, y), b = P(k + 1, r, y), ma = P(k, r * mid, ym), mb = P(k + 1, r * mid, ym), pk = P(k + 0.5, r * 1.02, y - 0.2);
+    const pos = [0, top, 0, ...mb, ...ma, ...ma, ...mb, ...b, ...a, ...a, ...b, ...[b[0], y - 0.12, b[2]], ...[a[0], y - 0.12, a[2]], ...pk];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex([0, 1, 2, 3, 4, 5, 3, 5, 6, 7, 8, 9, 7, 9, 10, 10, 9, 11]);
+    g.computeVertexNormals();
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(12 * 2), 2));
+    p.color(k % 2 ? c2 : c1); p.add(g);
+  }
+  p.color('#e8e2d4'); p.add(PRIM.sphLo, M(0, top + 0.06, 0, 0, 0, 0, 0.08));
+}
 const dehorsParts = (v) => tpl('dehors' + v, (B) => {
   const p = B.get(MAT.prop);
   const umb = ['#c62f2f', '#2f6b45', '#e9e2d3', '#2b4f87'][v];
@@ -138,7 +141,7 @@ const dehorsParts = (v) => tpl('dehors' + v, (B) => {
     }
   }
   p.color('#d9d4c8'); p.add(PRIM.cylLo, M(0, 1.25, 0, 0, 0, 0, 0.04, 2.5, 0.04));
-  p.color(umb); p.add(PRIM.cone4, M(0, 2.55, 0, 0, Math.PI / 4, 0, 1.75, 0.55, 1.75));
+  umbrella(p, 2.32, 1.8, umb, v === 2 ? '#c9b48a' : '#f4efe4');
   p.color('#3b5a35'); for (const z of [-1.85, 1.85]) { p.add(PRIM.box, M(0, 0.25, z, 0, 0, 0, 1.8, 0.5, 0.35)); p.color(pick(greens)); p.add(PRIM.ico0, M(0, 0.65, z, 0, 0, 0, 0.8, 0.35, 0.3)); p.color('#3b5a35'); }
 });
 const fiorieraParts = () => tpl('fioriera', (B) => {

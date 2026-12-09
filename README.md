@@ -63,6 +63,9 @@ Tutto è generato nel codice, senza immagini o modelli esterni: palazzi, monumen
 - Colori vivi con un tone mapping un po' più saturo, luce di sole calda e ombre azzurrine, antialiasing sempre attivo.
 - Ombre vere del sole: palazzi, tram e personaggi proiettano ombre sulla strada (anche loro seguono la curvatura del mondo). Se il telefono fatica, la qualità delle ombre scende da sola e al limite tornano le ombre semplici.
 - Facciate con davanzali, cornici, comignoli, antenne, vasi sui balconi e graffiti al piano terra; cielo con nuvole che cambiano colore con la zona e aloni attorno ai lampioni (più forti al tramonto dei Navigli e in metro).
+- Monumenti in 3D vero, costruiti una volta sola e rimessi in scena con una matrice (`Buckets.place`): il Duomo ha la facciata a capanna con i portali barocchi e le porte di bronzo, le finestre e le vetrate gotiche nelle strombature, i sei contrafforti con nicchie, statue e guglie, la foresta di guglie sul tetto, il tiburio e la Madonnina dorata; il Castello ha la torre del Filarete con l'orologio a sole, i merli a coda di rondine sui beccatelli e i due torrioni tondi. La facciata del Duomo è divisa in campate: con triangoli lunghi e sottili il mondo curvo aprirebbe delle fessure.
+- Tram da cartone (`src/tram.js`): carrozzeria a saponetta con angoli e tetto tondi, fari tondi, indicatore di linea, specchietti, pantografo, carrelli con le ruote. La livrea arancione con finestrini, porte e parabrezza panoramico è dipinta su una texture "srotolata" lungo il contorno del tram.
+- In Galleria il pavimento è un mosaico a riquadri con i rosoni e le fasce a greca; i dehors hanno gli ombrelloni a spicchi.
 - Effetti in corsa: polvere quando atterri, scivoli, cambi corsia o inciampi, scintille sulle monete, scia luminosa del monopattino e righe di velocità quando vai fortissimo.
 - La base trap è suonata da sintetizzatori nel codice: 808 con il sub pulito e una parte saturata che si sente anche dalle casse del telefono, cassa, clap e charleston preparati all'avvio, campanella con eco a ping-pong, pad che segue gli accordi, riverbero e "pompa" sulla cassa. Quando i maranza sono lontani la musica arriva ovattata e con più eco, quando ti sono addosso si apre del tutto.
 - Le basi sono due, sempre a 140 BPM: la trap (in la minore) e la drill (in do# minore armonico, 8 battute: 808 che scivolano, charleston a terzine, rullante in ritardo, pianoforte scuro e coro). In **Opzioni → Base** si sceglie Trap, Drill o Alterna: con Alterna la base cambia a ogni corsa e circa ogni minuto, sempre all'inizio di un giro.
@@ -77,6 +80,7 @@ Tutto è generato nel codice, senza immagini o modelli esterni: palazzi, monumen
 | `src/city.js` | palazzi, marciapiedi, lampioni, canale, metro, incroci |
 | `src/landmarks.js` | Duomo, Galleria, Castello, Bosco Verticale, UniCredit, CityLife, piazza del Duomo |
 | `src/obstacles.js` | ostacoli e righe di ostacoli per zona |
+| `src/tram.js` | il tram da cartone (forma, livrea, pantografo) |
 | `src/characters.js` | personaggi, pose e animazioni, piccioni |
 | `src/toon/` | personaggi scolpiti: forme e colori (`chars.js`), dalle SDF alle mesh (`sdf.js`, `build.js`), worker e scheletro di gioco (`toon.js`) |
 | `src/player.js`, `src/chase.js` | il giocatore e i maranza che lo inseguono |
