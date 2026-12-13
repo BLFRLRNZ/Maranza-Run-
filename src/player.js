@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { LANE_W, HW, SPEED_START, SPEED_MAX, ACCEL, GRAVITY, JUMP_V, SLIDE_TIME, PH, PH_SLIDE, PW, PD, FWD, yawOf, THREAT_TIME, stairOff } from './config.js';
 import { makeRig, makeShadow, poseSelfie, poseSlide, poseStumble, poseFall, poseIdle, poseRide, poseScared, resetPose, makePhone, poseKO, landImpact, Blend, capturePose, applyPose, mixPose, POSE_LEN, scooterGeo, poseTumble, groundGap } from './characters.js';
 import { knock } from './obstacles.js';
-import { MAT } from './materials.js';
+import { releaseRig } from './toon/toon.js';
+import { MAT, shadowize } from './materials.js';
 import { SIGN, signUV } from './textures.js';
 import { GeoBuilder, M, PRIM } from './geo.js';
 import { damp, lerpAngle, clamp } from './util.js';
@@ -26,7 +27,7 @@ export class Player {
     this.bubble.position.y = 0.95; this.bubble.visible = false; this.group.add(this.bubble);
     this.scooter = new THREE.Mesh(scooterGeo(), MAT.prop); this.scooter.visible = false; this.group.add(this.scooter);
     this.rig = null;
-    this.phoneMesh = makePhone();
+    this.phoneMesh = shadowize(makePhone());
     this.anim = new Blend();
     this.phoneOn = false;
   }
@@ -53,9 +54,21 @@ export class Player {
     this.anim.key = 'intro';
   }
   setHero(spec) {
-    if (this.rig) this.group.remove(this.rig.root);
-    this.rig = makeRig(spec, { ankles: true });
-    this.group.add(this.rig.root);
+    const r = makeRig(spec, { ankles: true, prio: -2 });
+    this.nextRig = r;
+    // il nuovo modello (un altro personaggio o un capo provato nel negozio) entra quando è pronto,
+    // così non sparisce mentre si costruisce; quello vecchio libera la memoria se era un vestito
+    const swap = () => {
+      if (this.nextRig !== r) { releaseRig(r); return; }
+      this.nextRig = null;
+      if (this.rig) { this.group.remove(this.rig.root); releaseRig(this.rig); }
+      this.rig = r;
+      this.group.add(r.root);
+      this.dressRig(spec);
+    };
+    if (!this.rig || r.levels[0] || r.levels[1]) swap(); else r.ready.then(swap);
+  }
+  dressRig(spec) {
     if (this.phoneOn) this.phone(true);
     if (spec.backpack === 'cube') {
       if (!Player.logoGeo) {
@@ -66,7 +79,7 @@ export class Player {
       }
       const logo = new THREE.Mesh(Player.logoGeo, MAT.signs);
       if (this.rig.logo) logo.position.fromArray(this.rig.logo);
-      this.rig.torso.add(logo);
+      this.rig.torso.add(shadowize(logo));
     }
   }
   reset(seg) {

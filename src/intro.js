@@ -134,7 +134,10 @@ export class Intro {
     if (d && !d.flown) { d.flown = true; for (const p of d.birds) flyPigeon(p, (Math.random() - 0.5) * 2, 1.5); }
     this.player.phone(false);
   }
-  idle(T, port, dt = 0) { this.lastT = T; this.pose(0, T, dt); menuCam(port, T, this.cam); }
+  idle(T, port, dt = 0) {
+    this.shopK = clamp((this.shopK || 0) + (this.shopOn ? dt : -dt) * 2.5, 0, 1);
+    this.lastT = T; this.pose(0, T, dt); menuCam(port, T, this.cam);
+  }
   update(dt, T, port, fx) {
     // rallentatore intorno al pestone, che entra ed esce dolcemente
     const kin = clamp((this.t - (T_STOMP - 0.4)) / 0.3, 0, 1), kout = clamp((T_STOMP + 0.6 - this.t) / 0.35, 0, 1);
@@ -161,7 +164,11 @@ export class Intro {
     const toHero = (x, z) => face(x, z, HERO_X, HERO_Z);
     // ---- il protagonista: movimenti registrati, col telefono in mano ----
     const A = hr.anim, W = CLIP.walk;
-    if (!this.active && t === 0) { hs = HERO0; A.go(hr, 'idle', 0.3); playClip(hr, 'idle', T); phoneHold(hr, 1, true); }
+    if (!this.active && t === 0) {
+      // nel negozio mette via il telefono e guarda avanti, così si vede bene cosa indossa
+      hs = HERO0; A.go(hr, 'idle', 0.3); playClip(hr, 'idle', T); phoneHold(hr, 1 - ease(this.shopK), true);
+      hr.head.rotation.x += 0.06 * ease(this.shopK);
+    }
     else if (t < T_STOMP) {
       const k = walkK(t);
       hs = HERO0 + (STOMP_S - HERO0) * k;

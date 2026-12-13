@@ -21,7 +21,8 @@ import { Brawl, FIGHT, CLEAR } from './brawl.js';
 import { makeClouds } from './sky.js';
 import { FX } from './fx.js';
 import * as LINES from './lines.js';
-import { toonPreload } from './toon/toon.js';
+import { toonPreload, toonStats } from './toon/toon.js';
+import { DRIP, DRIP_CATS, dripId, dripItem } from './toon/drip.js';
 
 const DEBUG = location.hash === '#debug';
 
@@ -107,10 +108,15 @@ MAT.shadow.visible = false;
 
 // ---------- Mondo ----------
 Save.load();
+const heroOf = (id) => HEROES.find((h) => h.id === id) || HEROES[0];
+// i capi del Drip Store indossati da un personaggio
+const wearOf = (id) => (Save.data.drip && Save.data.drip.wear[id]) || {};
+// scheda di un personaggio con il suo drip (o con quello passato, per le prove nel negozio)
+const heroSpec = (id, wear = wearOf(id)) => { const h = heroOf(id); return { ...h.spec, toon: dripId(h.spec.toon, wear) }; };
 // personaggi scolpiti: prima quelli che servono subito (il tuo personaggio e i tre maranza della scenetta),
 // nel dettaglio da lontano che si costruisce in un attimo; poi i dettagli da vicino, quelli col coltello
 // e gli altri protagonisti del negozio
-const toonFirst = [(HEROES.find((h) => h.id === Save.data.sel) || HEROES[0]).spec.toon, 'capo', 'dj', 'riccio'];
+const toonFirst = [heroSpec(Save.data.sel).toon, 'capo', 'dj', 'riccio'];
 const toonBoot = toonPreload(toonFirst, 0, 1);
 toonPreload(toonFirst, 1, 0);
 // poi la gente per strada (tiktoker, passanti, soldati) e i maranza col coltello
@@ -129,8 +135,7 @@ const track = new Track(scene, coins);
 const player = new Player(scene);
 const chase = new Chase(scene);
 const intro = new Intro({ player, chase });
-const heroOf = (id) => HEROES.find((h) => h.id === id) || HEROES[0];
-player.setHero(heroOf(Save.data.sel).spec);
+player.setHero(heroSpec(Save.data.sel));
 shadowize(player.group); for (const r of chase.rigs) shadowize(r.root);
 
 const env = { top: new THREE.Color(), hor: new THREE.Color(), fog: new THREE.Color(), hs: new THREE.Color(), hg: new THREE.Color(), sun: new THREE.Color(), near: 40, far: 195, hemi: 2, sunI: 2, metro: 0, glow: 0.2 };
@@ -222,7 +227,7 @@ function stopBrawl() { brawl.stop(); brawlPending = false; brawlEnd = Infinity; 
 let quipWho = 0;
 // corsa di prova (dal negozio): il personaggio in prova e se la corsa è già partita
 let trial = null, trialDone = false;
-function endTrial() { trial = null; trialDone = false; player.setHero(heroOf(Save.data.sel).spec); shadowize(player.group); }
+function endTrial() { trial = null; trialDone = false; player.setHero(heroSpec(Save.data.sel)); shadowize(player.group); }
 // battute del personaggio che stai usando (se ne ha), altrimenti quelle di tutti
 const heroDecks = {};
 function heroSay(kind) {
@@ -236,11 +241,11 @@ const BONKS = ['POW!', 'SBAM!', 'BONK!', 'STOK!', 'PAF!', 'TUNF!', 'CIAF!', 'KRA
 
 function stat(name, n = 1) {
   const done = missions.bump(name, n);
-  for (const m of done) { doneThisRun.push(m); UI.toast(tf('Missione: +{n} monete', { n: m.reward }), '#19c3b0', 2.2); }
+  for (const m of done) { doneThisRun.push(m); UI.toast(tf('Missione: +{n} monete', { n: m.reward }), '#ff4fa0', 2.2); }
 }
 function setRunStat(name, v) {
   const done = missions.setRun(name, v);
-  for (const m of done) { doneThisRun.push(m); UI.toast(tf('Missione: +{n} monete', { n: m.reward }), '#19c3b0', 2.2); }
+  for (const m of done) { doneThisRun.push(m); UI.toast(tf('Missione: +{n} monete', { n: m.reward }), '#ff4fa0', 2.2); }
 }
 function tut(key, text, dur) {
   const seen = Save.data.tut || (Save.data.tut = {});
@@ -501,6 +506,7 @@ const handlers = {
     worldFresh = false;
     UI.show(null); UI.hud(false); UI.resetHUD(); UI.bars(true); UI.skip(true);
     state = 'scene'; camBlend = 1; blendSrc = null;
+    for (const r of chase.rigs) r.root.visible = true;
     runCoins = 0; viral = 0; doneThisRun = []; bubbleNext = 2.5; tutT = 0; ambush = null; soldier = null; fx.clear(); slowmo = null;
     lastThreat = 0; escReply = 0;
     missions.startRun();
@@ -512,7 +518,9 @@ const handlers = {
   skip() { if (state === 'scene') intro.skip(); },
   open(name) {
     snd.init(); snd.click();
-    if (name === 'shop') UI.renderShop(HEROES, Save.data, shopUps());
+    // uscendo dal negozio si torna al personaggio scelto, vestito com'era
+    if (menuView === 'shop' && name !== 'shop') { viewHero = null; tryItem = null; showHero(); }
+    if (name === 'shop') { viewHero = null; tryItem = null; shopFocus(); renderShop(); }
     if (name === 'missions') UI.renderMissions(missions.active, (m) => missions.progress(m), Save.data.missions.done || 0);
     if (name === 'menu' || name === 'settings') refreshMenu();
     menuView = name === 'shop' ? 'shop' : 'main';
@@ -536,12 +544,13 @@ const handlers = {
     state = 'menu'; UI.hud(false); refreshMenu(); UI.show('menu');
     snd.startMusic(); snd.setProx(0);
   },
-  // una corsa di prova con un personaggio non ancora comprato; poi si torna al tuo
+  // una corsa di prova con un personaggio non ancora comprato (col suo look di base); poi si torna al tuo
   tryHero(id) {
-    trial = id; trialDone = false;
-    player.setHero(heroOf(id).spec); shadowize(player.group);
+    trial = id; trialDone = false; viewHero = null; tryItem = null;
+    player.setHero(heroSpec(id, {})); shadowize(player.group);
     handlers.play();
   },
+  // Omie: il pulsante sceglie un personaggio (o lo compra, se bastano le monete)
   hero(id) {
     const h = heroOf(id), d = Save.data;
     if (!d.owned.includes(id)) {
@@ -549,8 +558,45 @@ const handlers = {
       d.coins -= h.price; d.owned.push(id); snd.power();
     } else snd.click();
     d.sel = id; Save.save();
-    player.setHero(h.spec); shadowize(player.group);
-    UI.renderShop(HEROES, d, shopUps());
+    viewHero = null; showHero(); renderShop();
+  },
+  // toccare un personaggio: se è tuo lo scegli, se no lo vedi in 3D (anteprima) prima di comprarlo
+  heroView(id) {
+    const d = Save.data;
+    if (d.owned.includes(id)) { if (d.sel !== id) this.hero(id); return; }
+    snd.click();
+    viewHero = viewHero === id ? null : id;
+    showHero(); renderShop();
+  },
+  tab(name) {
+    if (shopTab === name) return;
+    snd.click();
+    shopTab = name; viewHero = null; tryItem = null;
+    shopFocus(); showHero(); renderShop();
+  },
+  // Drip Store: categoria, prova di un capo ('' = com'era il personaggio) e indossa (o compra)
+  dripCat(key) {
+    if (dripCat === key) return;
+    snd.click();
+    dripCat = key; tryItem = null;
+    shopFocus(); showHero(); renderShop();
+  },
+  dripTry(id) {
+    snd.click();
+    tryItem = tryItem === id ? null : id;
+    showHero(); renderShop();
+  },
+  dripWear(id) {
+    const d = Save.data, it = id ? dripItem(id) : null;
+    if (id && !it) return;
+    if (it && !d.drip.owned.includes(id)) {
+      if (d.coins < it.price) return;
+      d.coins -= it.price; d.drip.owned.push(id); snd.power();
+    } else snd.click();
+    const w = { ...wearOf(d.sel) };
+    if (id) w[dripCat] = id; else delete w[dripCat];
+    d.drip.wear[d.sel] = w; Save.save();
+    tryItem = null; showHero(); renderShop();
   },
   // base musicale: trap, drill o alternate
   music(m) {
@@ -567,9 +613,40 @@ const handlers = {
     const d = Save.data, up = d.up || (d.up = {}), lv = up[key] || 0;
     if (lv >= UP_MAX || d.coins < UP_PRICES[lv]) return;
     d.coins -= UP_PRICES[lv]; up[key] = lv + 1; snd.power(); Save.save();
-    UI.renderShop(HEROES, d, shopUps());
+    renderShop();
   },
 };
+// ---------- Omie & Drip ----------
+let shopTab = 'omie', dripCat = DRIP_CATS[0].key, viewHero = null, tryItem = null;
+// il personaggio da far vedere: quello scelto col suo drip, oppure quello o il capo in prova
+function showHero() {
+  const d = Save.data;
+  let sp;
+  if (viewHero) sp = heroSpec(viewHero, {});
+  else if (tryItem !== null) {
+    const w = { ...wearOf(d.sel) };
+    if (tryItem) w[dripCat] = tryItem; else delete w[dripCat];
+    sp = heroSpec(d.sel, w);
+  } else sp = heroSpec(d.sel);
+  const cur = (player.nextRig || player.rig);
+  if (cur && cur.toon === sp.toon) return;
+  player.setHero(sp); shadowize(player.group);
+}
+function renderShop() {
+  const d = Save.data;
+  UI.renderShop({
+    tab: shopTab, heroes: HEROES, data: d, ups: shopUps(), viewHero,
+    cats: DRIP_CATS, cat: dripCat, items: DRIP.filter((it) => it.cat === dripCat), tryItem, wear: wearOf(d.sel), heroName: heroOf(d.sel).name,
+  });
+}
+// la telecamera del negozio guarda il personaggio intero, o la parte dove va il capo (testa, busto, piedi)
+// [altezza del punto inquadrato, altezza da far stare nell'inquadratura, telecamera più su (o giù) del punto]
+const FOCUS = { all: [0.95, 1.95, 0.3], cap: [1.5, 0.95, 0.05], glasses: [1.48, 0.8, 0], chain: [1.2, 0.95, 0.12], bag: [1.05, 1.15, 0.15], tuta: [0.95, 1.95, 0.3], shoe: [0.2, 0.75, 0.35] };
+const focus = { y: 0.95, h: 1.95, dy: 0.3, ty: 0.95, th: 1.95, tdy: 0.3 };
+function shopFocus() {
+  const f = FOCUS[shopTab === 'drip' ? dripCat : 'all'] || FOCUS.all;
+  focus.ty = f[0]; focus.th = f[1]; focus.tdy = f[2];
+}
 // voci del negozio per i potenziamenti: livello, durata adesso e dopo, prezzo
 function shopUps() {
   const up = Save.data.up || {};
@@ -580,7 +657,7 @@ function shopUps() {
 }
 const pdur = (k) => powerDur(k, Save.data.up);
 UI.init(handlers);
-if (DEBUG) window.__mr = { get state() { return state; }, player, track, chase, handlers, coins, get runCoins() { return runCoins; }, set runCoins(v) { runCoins = v; }, get slowmo() { return slowmo; }, renderer, Save, intro, MAT, CURVE, scene, camera, PATTERNS, game, brawl, fx, snd, get deathT() { return deathT; } };
+if (DEBUG) window.__mr = { toonStats, get state() { return state; }, player, track, chase, handlers, coins, get runCoins() { return runCoins; }, set runCoins(v) { runCoins = v; }, get slowmo() { return slowmo; }, renderer, Save, intro, MAT, CURVE, scene, camera, PATTERNS, game, brawl, fx, snd, get deathT() { return deathT; } };
 
 // nei test: un maranza col coltello d metri più avanti, nella via in cui sei
 if (DEBUG) window.__spawnAgg = (d = 45, side = 1) => {
@@ -642,14 +719,24 @@ function runCam(dt, o) {
   o.fov = P.fov + (player.turbo > 0 ? 9 : 0) + clamp((player.speed - 14) / 14, 0, 1) * 4;
 }
 let menuView = 'main';
-function shopCam(t, o) {
+function shopCam(t, o, dt = 0) {
   const yaw = player.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
   const port = camera.aspect < 0.8;
-  const side = 0.9 + Math.sin(t * 0.4) * 0.5;
-  const d = port ? 4.3 : 3.6;
-  o.px = player.wx + fx * d + rx * side; o.pz = player.wz + fz * d + rz * side; o.py = port ? 1.25 : 1.35;
-  if (port) { o.lx = player.wx; o.lz = player.wz; o.ly = -0.7; o.fov = 70; }
-  else { o.lx = player.wx - rx * 1.6; o.lz = player.wz - rz * 1.6; o.ly = 1.0; o.fov = 50; }
+  const k = 1 - Math.exp(-dt * 4);
+  focus.y += (focus.ty - focus.y) * k; focus.h += (focus.th - focus.h) * k; focus.dy += (focus.tdy - focus.dy) * k;
+  if (port) {
+    // in verticale il foglio copre la parte bassa: il personaggio (o la parte inquadrata) sta nel terzo alto,
+    // con il punto di fuoco al 20% dall'alto dello schermo
+    const F = 70, tf = Math.tan((F / 2) * Math.PI / 180), d = Math.max(1.1, focus.h / (0.6 * tf));
+    const side = (0.9 + Math.sin(t * 0.4) * 0.5) * Math.min(1, d / 4.5);
+    o.px = player.wx + fx * d + rx * side; o.pz = player.wz + fz * d + rz * side; o.py = focus.y + focus.dy;
+    const e = Math.atan2(focus.y - o.py, d) - Math.atan(0.6 * tf);
+    o.lx = player.wx; o.lz = player.wz; o.ly = o.py + d * Math.tan(e); o.fov = F;
+  } else {
+    const d = Math.max(1.2, 3.6 * focus.h / 1.95), side = 0.9 + Math.sin(t * 0.4) * 0.5;
+    o.px = player.wx + fx * d + rx * side; o.pz = player.wz + fz * d + rz * side; o.py = focus.y + focus.dy + 0.1;
+    o.lx = player.wx - rx * 1.6 * (d / 3.6); o.lz = player.wz - rz * 1.6 * (d / 3.6); o.ly = focus.y + 0.05; o.fov = 50;
+  }
 }
 function caughtCam(o) {
   const yaw = player.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
@@ -661,7 +748,7 @@ function caughtCam(o) {
 const tmpA = { px: 0, py: 0, pz: 0, lx: 0, ly: 0, lz: 0, fov: 65 }, tmpB = { ...tmpA };
 const ease = (x) => x * x * (3 - 2 * x);
 function updateCamera(dt) {
-  if (state === 'menu' || state === 'loading') { if (menuView === 'shop') shopCam(T, camT); else Object.assign(camT, intro.cam); }
+  if (state === 'menu' || state === 'loading') { if (menuView === 'shop') shopCam(T, camT, dt); else Object.assign(camT, intro.cam); }
   else if (state === 'scene') Object.assign(camT, intro.cam);
   else if (state === 'run' || state === 'pause') {
     runCam(state === 'pause' ? 0 : dt, tmpA);
@@ -724,6 +811,7 @@ function step(dt) {
   TEX.water.offset.set(T * 0.03, T * 0.06);
   const port = camera.aspect < 0.8;
   if (state === 'menu' || state === 'loading') {
+    intro.shopOn = menuView === 'shop';
     intro.idle(T, port, dt);
     trackEvents.length = 0;
     track.update(dt, T, player, trackEvents);
@@ -786,6 +874,8 @@ function step(dt) {
   fx.update(dt, T);
   stepEnv(dt, false);
   updateCamera(rdt);
+  // nel negozio la telecamera sta dove aspettano i tre maranza: chi le è troppo vicino sparisce
+  if (state === 'menu') chase.rigs.forEach((r, i) => { r.root.getWorldPosition(_v); r.root.visible = Math.hypot(_v.x - camera.position.x, _v.z - camera.position.z) > 1.5; if (chase.shadows[i]) chase.shadows[i].visible = r.root.visible; });
   {
     let fa = 0;
     if (state === 'run' || state === 'dying' || state === 'pause') {
@@ -950,7 +1040,7 @@ function boot() {
     snd.setOn(Save.data.audio !== false);
     if (Save.data.lang) setLang(Save.data.lang);
     snd.setMode(Save.data.music || 'mix');
-    player.setHero(heroOf(Save.data.sel).spec); shadowize(player.group);
+    player.setHero(heroSpec(Save.data.sel)); shadowize(player.group);
     missions.ensure();
     if (state === 'menu') refreshMenu();
   });

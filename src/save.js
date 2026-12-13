@@ -1,6 +1,7 @@
 // Salvataggio: sul dispositivo e, quando disponibile, nel profilo dell'utente
 const KEY = 'maranza-run-save-v1';
-const defaults = () => ({ v: 1, t: 0, coins: 0, best: 0, owned: ['rider'], sel: 'rider', audio: true, runs: 0, tut: {}, missions: null, up: {}, lang: null, music: 'mix' });
+// drip: capi del Drip Store comprati (owned) e indossati da ogni personaggio (wear: { rider: { cap: 'cap-nero' } })
+const defaults = () => ({ v: 1, t: 0, coins: 0, best: 0, owned: ['rider'], sel: 'rider', audio: true, runs: 0, tut: {}, missions: null, up: {}, lang: null, music: 'mix', drip: { owned: [], wear: {} } });
 
 export const Save = {
   data: defaults(),
@@ -11,6 +12,8 @@ export const Save = {
     try {
       const raw = localStorage.getItem(KEY);
       this.data = Object.assign(defaults(), raw ? JSON.parse(raw) : {});
+      const dr = this.data.drip;
+      if (!dr || !Array.isArray(dr.owned) || !dr.wear || typeof dr.wear !== 'object') this.data.drip = { owned: Array.isArray(dr && dr.owned) ? dr.owned : [], wear: (dr && dr.wear) || {} };
     } catch (e) { this.data = defaults(); }
     return this.data;
   },
@@ -32,6 +35,11 @@ export const Save = {
     const up = {};
     for (const src of [d.up, r.up]) if (src && typeof src === 'object') for (const [k, v] of Object.entries(src)) up[k] = Math.max(up[k] || 0, Math.min(5, Math.floor(Number(v) || 0)));
     out.up = up;
+    // i capi comprati non si perdono; quelli indossati sono quelli del salvataggio più recente
+    const dOwned = new Set();
+    for (const src of [d.drip, r.drip]) if (src && Array.isArray(src.owned)) for (const x of src.owned) if (typeof x === 'string') dOwned.add(x);
+    const wear = out.drip && out.drip.wear && typeof out.drip.wear === 'object' ? out.drip.wear : {};
+    out.drip = { owned: [...dOwned], wear };
     out.coins = Math.max(0, Number(out.coins) || 0);
     this.data = out;
     try { localStorage.setItem(KEY, JSON.stringify(out)); } catch (e) { /* niente */ }

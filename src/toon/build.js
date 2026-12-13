@@ -1,4 +1,5 @@
-import { CHARS, charParts } from './chars.js';
+import { charParts } from './chars.js';
+import { charDef } from './drip.js';
 import { meshSDF } from './sdf.js';
 
 // Passo della griglia nel gioco rispetto alla vetrina dei personaggi: più è grande, meno triangoli.
@@ -10,7 +11,7 @@ const PARTS = new Map();
 function partsOf(id) {
   let p = PARTS.get(id);
   if (!p) {
-    const sp = CHARS.find((c) => c.id === id);
+    const sp = charDef(id);
     if (!sp) throw new Error('Personaggio sconosciuto: ' + id);
     p = charParts(sp); p.sp = sp;
     PARTS.set(id, p);

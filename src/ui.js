@@ -26,15 +26,33 @@ export const UI = {
     on('toMenu', () => h.menu());
     on('skip', () => h.skip());
     for (const b of document.querySelectorAll('.back')) b.addEventListener('click', (e) => { e.stopPropagation(); h.open('menu'); });
+    on('tabOmie', () => h.tab('omie'));
+    on('tabDrip', () => h.tab('drip'));
+    // personaggi: il pulsante sceglie o compra, toccare la scheda lo fa vedere
     $('heroes').addEventListener('click', (e) => {
+      e.stopPropagation();
       const tb = e.target.closest('button[data-try]');
-      if (tb) { e.stopPropagation(); h.tryHero(tb.dataset.try); return; }
+      if (tb) { h.tryHero(tb.dataset.try); return; }
       const b = e.target.closest('button[data-id]');
-      if (b) { e.stopPropagation(); h.hero(b.dataset.id); }
+      if (b) { h.hero(b.dataset.id); return; }
+      const c = e.target.closest('[data-hero]');
+      if (c) h.heroView(c.dataset.hero);
     });
     $('ups').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-up]');
       if (b) { e.stopPropagation(); h.upgrade(b.dataset.up); }
+    });
+    // drip: categorie, prova (toccare la scheda) e indossa o compra (il pulsante)
+    $('dripCats').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-cat]');
+      if (b) { e.stopPropagation(); h.dripCat(b.dataset.cat); }
+    });
+    $('dripList').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const b = e.target.closest('button[data-wear]');
+      if (b) { h.dripWear(b.dataset.wear); return; }
+      const c = e.target.closest('[data-item]');
+      if (c) h.dripTry(c.dataset.item);
     });
     this.last = {};
   },
@@ -127,27 +145,51 @@ export const UI = {
     const mus = music || 'mix';
     $('musTrap').classList.toggle('on', mus === 'trap'); $('musDrill').classList.toggle('on', mus === 'drill'); $('musMix').classList.toggle('on', mus === 'mix');
   },
-  renderShop(heroes, data, ups = []) {
-    $('sCoins').textContent = nf(data.coins);
-    const sec = (v) => num1(v) + ' s';
-    $('ups').innerHTML = ups.map((u) => {
+  // Omie e Drip: v = { tab, heroes, data, ups, viewHero, cats, cat, items, tryItem, wear, heroName }
+  renderShop(v) {
+    const d = v.data;
+    $('sCoins').textContent = nf(d.coins);
+    const drip = v.tab === 'drip';
+    $('tabOmie').classList.toggle('on', !drip); $('tabDrip').classList.toggle('on', drip);
+    $('tabOmie').setAttribute('aria-selected', String(!drip)); $('tabDrip').setAttribute('aria-selected', String(drip));
+    $('paneOmie').hidden = drip; $('paneDrip').hidden = !drip;
+    const sec = (x) => num1(x) + ' s';
+    const price = (p, attr) => `<button class="btn sm buy" ${attr} ${d.coins < p ? 'disabled' : ''}><i class="coin"></i>${nf(p)}</button>`;
+    $('ups').innerHTML = v.ups.map((u) => {
       const pips = Array.from({ length: u.max }, (_, i) => `<i class="${i < u.lv ? 'on' : ''}"></i>`).join('');
-      const btn = u.price == null ? `<button class="btn sm on" disabled>${esc(t('Al massimo'))}</button>`
-        : `<button class="btn sm buy" data-up="${u.key}" ${data.coins < u.price ? 'disabled' : ''}><i class="coin"></i>${nf(u.price)}</button>`;
+      const btn = u.price == null ? `<button class="btn sm on" disabled>${esc(t('Al massimo'))}</button>` : price(u.price, `data-up="${u.key}"`);
       const txt = u.next == null ? tf('Dura {a}', { a: sec(u.now) }) : tf('Dura {a} → {b}', { a: sec(u.now), b: sec(u.next) });
       return `<div class="hero"><div class="ic" style="background:${u.color}">${u.icon}</div><div class="hi"><b>${esc(t(u.name))}</b><small>${txt}</small><span class="pips">${pips}</span></div>${btn}</div>`;
     }).join('');
-    $('heroes').innerHTML = heroes.map((h) => {
-      const owned = data.owned.includes(h.id), sel = data.sel === h.id;
+    $('heroes').innerHTML = v.heroes.map((h) => {
+      const owned = d.owned.includes(h.id), sel = d.sel === h.id, vw = v.viewHero === h.id;
       const sp = h.spec;
       const sw = [sp.top, sp.pants, sp.cap || sp.hair, sp.bpColor || sp.tie || sp.handbag || sp.shoes].map((c) => `<i style="background:${c}"></i>`).join('');
       let btn;
-      if (sel) btn = `<button class="btn sm on" data-id="${h.id}" disabled>${esc(t('In gioco'))}</button>`;
+      if (sel) btn = `<button class="btn sm on" disabled>${esc(t('In gioco'))}</button>`;
       else if (owned) btn = `<button class="btn sm" data-id="${h.id}">${esc(t('Scegli'))}</button>`;
-      else btn = `<button class="btn sm buy" data-id="${h.id}" ${data.coins < h.price ? 'disabled' : ''}><i class="coin"></i>${nf(h.price)}</button>`;
+      else btn = price(h.price, `data-id="${h.id}"`);
       const tryb = owned ? '' : `<button class="try" data-try="${h.id}">▶ ${esc(t('Prova una corsa'))}</button>`;
-      return `<div class="hero ${sel ? 'sel' : ''}"><div class="sw">${sw}</div><div class="hi"><b>${esc(t(h.name))}</b><small>${esc(t(h.desc))}</small>${tryb}</div>${btn}</div>`;
+      const tag = vw ? `<span class="tagx">${esc(t('Anteprima'))}</span>` : '';
+      return `<div class="hero ${sel ? 'sel' : ''} ${vw ? 'trying' : ''}" data-hero="${h.id}"><div class="sw">${sw}</div><div class="hi"><b>${esc(t(h.name))}</b><small>${esc(t(h.desc))}</small>${tag}${tryb}</div>${btn}</div>`;
     }).join('');
+    if (!drip) return;
+    $('dripCats').innerHTML = v.cats.map((c) => `<button class="chip ${c.key === v.cat ? 'on' : ''}" data-cat="${c.key}" type="button">${c.icon} ${esc(t(c.name))}</button>`).join('');
+    const worn = v.wear[v.cat] || '';
+    const cat = v.cats.find((c) => c.key === v.cat);
+    const card = (id, color, icon, name, sub, btn) => {
+      const tr = v.tryItem === id, on = worn === id;
+      return `<div class="hero ${on ? 'sel' : ''} ${tr && !on ? 'trying' : ''}" data-item="${id}"><div class="ic" style="background:${color}">${icon}</div><div class="hi"><b>${esc(name)}</b><small>${esc(sub)}</small>${tr && !on ? `<span class="tagx">${esc(t('In prova'))}</span>` : ''}</div>${btn}</div>`;
+    };
+    const act = (id, p) => {
+      if (worn === id) return `<button class="btn sm on" disabled>${esc(t('Addosso'))}</button>`;
+      if (!id || d.drip.owned.includes(id)) return `<button class="btn sm" data-wear="${id}">${esc(t('Indossa'))}</button>`;
+      return price(p, `data-wear="${id}"`);
+    };
+    $('dripWho').textContent = tf('Drip per {n}: tocca un capo per provarlo', { n: t(v.heroName) });
+    const list = [card('', '#3a3742', cat.icon, t('Originale'), t('Il suo look di sempre'), act('', 0))];
+    for (const it of v.items) list.push(card(it.id, it.color, cat.icon, t(it.name), d.drip.owned.includes(it.id) ? t('Già tuo') : t('Tocca per provarlo'), act(it.id, it.price)));
+    $('dripList').innerHTML = list.join('');
   },
   renderMissions(list, progress, done) {
     $('misList').innerHTML = list.map((m) => {

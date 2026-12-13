@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MAT, DEPTH, bend } from '../materials.js';
-import { CHARS, EYE } from './chars.js';
+import { EYE } from './chars.js';
+import { charDef, dripParts } from './drip.js';
 import { partNames, meshPart } from './build.js';
 
 /* global __TOON_WORKER__ */
@@ -9,7 +10,6 @@ import { partNames, meshPart } from './build.js';
 // qui sul thread principale a piccoli passi. Ogni personaggio ha due livelli di dettaglio:
 // 0 da vicino e in corsa, 1 solo per chi è lontano (oltre LOD_FAR metri dalla telecamera).
 // Lo scheletro ha gli stessi nomi dei personaggi del gioco, così pose e animazioni restano quelle di characters.js.
-const SPEC = new Map(CHARS.map((c) => [c.id, c]));
 
 // ---------- Costruzione delle geometrie ----------
 const LOD_FAR = 14;
@@ -91,8 +91,14 @@ function partDone(job, m) {
   if (!L) return;
   L.parts[job.name] = m;
   if (--L.left > 0) return;
-  const G = makeGeos(L.parts);
-  DONE.set(job.kk, G); LOAD.delete(job.kk);
+  finish(L, job.kk);
+}
+function finish(L, kk) {
+  const G = makeGeos(L.parts, L.base);
+  LOAD.delete(kk);
+  // un vestito che nessuno usa più (provato e lasciato nel negozio): niente cache, si butta
+  if (L.drip && !(USE.get(L.id) > 0)) dropGeos(G);
+  else DONE.set(kk, G);
   L.resolve(G);
 }
 // avvia (o anticipa) la costruzione di un personaggio a un livello di dettaglio; prio più bassa = prima
@@ -105,15 +111,38 @@ export function toonLoad(id, prio = 1, level = 0) {
     if (prio < L.prio) { L.prio = prio; for (const j of QUEUE) if (j.kk === kk) j.prio = prio; }
     return L.promise;
   }
-  L = { parts: {}, prio };
+  L = { parts: {}, prio, id, base: null, drip: id.includes('~') };
   L.promise = new Promise((res) => { L.resolve = res; });
-  const names = partNames(id);
-  L.left = names.length;
   LOAD.set(kk, L);
-  for (const name of names) QUEUE.push({ id, level, kk, name, prio, n: ++seq, local: false });
-  pump();
+  const queue = (names) => {
+    L.left = names.length;
+    if (!names.length) { finish(L, kk); return; }
+    for (const name of names) QUEUE.push({ id, level, kk, name, prio: L.prio, n: ++seq, local: false });
+    pump();
+  };
+  if (L.drip) {
+    // personaggio vestito: prima quello di base, poi solo le parti che i capi cambiano
+    const dirty = dripParts(id);
+    toonLoad(id.slice(0, id.indexOf('~')), prio, level).then((GB) => { L.base = GB; queue(partNames(id).filter((n) => dirty.has(n))); });
+  } else queue(partNames(id));
   return L.promise;
 }
+// quanti personaggi in gioco usano ogni modello: i vestiti che nessuno usa più liberano la memoria
+const USE = new Map();
+function dropGeos(G) { for (const k of G.own || []) G[k].dispose(); }
+export function releaseRig(r) {
+  if (!r || r.released) return;
+  r.released = true;
+  const id = r.toon, n = (USE.get(id) || 1) - 1;
+  USE.set(id, n);
+  if (n > 0 || !id.includes('~')) return;
+  for (const level of [0, 1]) {
+    const kk = keyOf(id, level), G = DONE.get(kk);
+    if (G) { dropGeos(G); DONE.delete(kk); }
+  }
+}
+// per le prove: quante parti aspettano, quali personaggi si stanno costruendo, quanti worker
+export const toonStats = () => ({ variants: [...DONE.keys()].filter((k) => k.includes('~')).join(' '), queue: QUEUE.length, prios: QUEUE.slice(0, 40).map((j) => j.id + ':' + j.name + ':' + j.level + ':' + j.prio).join(' '), load: [...LOAD.keys()].join(' '), workers: workers ? workers.length : 0, busy: workers ? workers.filter((w) => w.job).map((w) => w.job.id + ':' + w.job.name + ':' + w.job.level).join(' ') : '', local });
 export const toonPreload = (ids, prio = 1, level = 0) => Promise.all(ids.map((id) => toonLoad(id, prio, level)));
 
 function geo(m) {
@@ -150,11 +179,18 @@ function mirrorX(g) {
   m.computeBoundingSphere();
   return m;
 }
-function makeGeos(parts) {
-  const G = {};
-  for (const [k, m] of Object.entries(parts)) if (m) G[k] = geo(m);
-  for (const k of ['armU', 'armF', 'shin']) if (G[k]) { if (!G[k + 'R']) G[k + 'R'] = G[k]; G[k + 'L'] = mirrorX(G[k]); }
-  if (G.armFLsrc) G.armFL = mirrorX(G.armFLsrc);
+// base: per un personaggio vestito, le geometrie del personaggio di base (si rifanno solo le parti in parts);
+// own: le geometrie fatte qui, le sole da liberare
+function makeGeos(parts, base = null) {
+  const G = base ? { ...base } : {}, own = [];
+  for (const [k, m] of Object.entries(parts)) if (m) { G[k] = geo(m); own.push(k); }
+  for (const k of ['armU', 'armF', 'shin']) {
+    if (!parts[k]) continue;
+    if (!parts[k + 'R'] && (!base || base[k + 'R'] === base[k])) G[k + 'R'] = G[k];
+    G[k + 'L'] = mirrorX(G[k]); own.push(k + 'L');
+  }
+  if (parts.armFLsrc) { G.armFL = mirrorX(G.armFLsrc); own.push('armFL'); }
+  G.own = own;
   return G;
 }
 
@@ -288,8 +324,9 @@ function addEyes(r, cs) {
 }
 // aggiunge un livello di dettaglio a tutte le parti del personaggio
 function attach(r, G, level, cs) {
-  if (r.levels[level]) return;
+  if (r.levels[level] || r.released) return;
   r.levels[level] = true;
+  if (r._ready) { const f = r._ready; r._ready = null; Promise.resolve().then(f); }
   addEyes(r, cs);
   for (const [k] of SLOTS) {
     const geo = G[k];
@@ -303,9 +340,10 @@ function attach(r, G, level, cs) {
     r.lod[k].addLevel(m, level ? LOD_FAR : 0, 0.08);
   }
 }
-// opts.ankles: caviglie e punta delle scarpe mobili (protagonista e maranza che inseguono)
+// opts.ankles: caviglie e punta delle scarpe mobili (protagonista e maranza che inseguono);
+// opts.prio: priorità della costruzione (più bassa = prima: il protagonista, che nel negozio prova i capi, passa avanti)
 export function makeToonRig(sp, opts = {}) {
-  const cs = SPEC.get(sp.toon);
+  const cs = charDef(sp.toon);
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const hips = new Hips(); hips.position.y = 0.92; body.add(hips);
   const torso = new THREE.Bone(); hips.add(torso);
@@ -316,7 +354,7 @@ export function makeToonRig(sp, opts = {}) {
   const [shL, elL] = arm(-0.215), [shR, elR] = arm(0.215), [hipL, knL] = leg(-0.095), [hipR, knR] = leg(0.095);
   const r = {
     root, body, hips, torso, head, headS, shL, shR, elL, elR, hipL, hipR, knL, knR, spec: sp, ph: Math.random() * 6,
-    toon: sp.toon, lod: {}, levels: [false, false],
+    toon: sp.toon, lod: {}, levels: [false, false], ready: null, _ready: null,
     skeleton: new THREE.Skeleton([torso, hipL, hipR], [I4.clone(), INV_L.clone(), INV_R.clone()]),
     handDY: 0.035, // oggetti in mano (telefono): la mano è un po' più in alto che nei vecchi personaggi
     fistDY: 0.055, // coltello nel pugno chiuso
@@ -333,11 +371,13 @@ export function makeToonRig(sp, opts = {}) {
     }
   }
   for (const [k, parent] of SLOTS) { const l = new THREE.LOD(); r[parent].add(l); r.lod[k] = l; }
+  USE.set(sp.toon, (USE.get(sp.toon) || 0) + 1);
+  r.ready = new Promise((res) => { r._ready = res; });
   // prima il livello da lontano (si costruisce in un attimo), poi quello da vicino
   for (const level of [1, 0]) {
     const G = DONE.get(keyOf(sp.toon, level));
     if (G) attach(r, G, level, cs);
-    else toonLoad(sp.toon, level ? 0 : 0.5, level).then((g) => attach(r, g, level, cs));
+    else toonLoad(sp.toon, (level ? 0 : 0.5) + (opts.prio || 0), level).then((g) => attach(r, g, level, cs));
   }
   return r;
 }
