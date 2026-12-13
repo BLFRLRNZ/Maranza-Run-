@@ -170,7 +170,7 @@ const EN = {
   'Ops… stavo su TikTok': 'Oops… I was on TikTok',
   'Scusa… le lavi?': 'Sorry… can you wash them?',
   'Ehm… ora sono vintage!': 'Erm… they’re vintage now!',
-  'Ops… ma erano Nyke?': 'Oops… were they Nyke?',
+  'Ops… ma erano Nike?': 'Oops… were they Nikes?',
   'Tranquillo, porta fortuna!': 'Relax, it’s good luck!',
   'Ehm… le hai prese su Temu?': 'Erm… did you get them on Temu?',
   'Raga, prendiamolo!!': 'Lads, get him!!',

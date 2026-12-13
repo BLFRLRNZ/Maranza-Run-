@@ -17,7 +17,7 @@ export function deck(lines) {
 
 // --- scenetta iniziale: il Capo urla, tu ti scusi (male), il Riccio carica ---
 export const SHOUT = ['LE MIE TN, INFAME!!', 'LE MIE TN NUOVE!!', 'MI HAI PESTATO LE TN!!', 'DUECENTO EURO DI TN!!', 'C’È L’IMPRONTA, FRA!!', 'ERANO NUOVE, INFAME!!'];
-export const OOPS = ['Ops… erano tarocche?', 'Ops… stavo su TikTok', 'Scusa… le lavi?', 'Ehm… ora sono vintage!', 'Ops… ma erano Nyke?', 'Tranquillo, porta fortuna!', 'Ehm… le hai prese su Temu?'];
+export const OOPS = ['Ops… erano tarocche?', 'Ops… stavo su TikTok', 'Scusa… le lavi?', 'Ehm… ora sono vintage!', 'Ops… ma erano Nike?', 'Tranquillo, porta fortuna!', 'Ehm… le hai prese su Temu?'];
 export const M3 = ['Raga, apriamolo!!', 'Raga, prendiamolo!!'];
 export const M3_ZEBBI = ['ZEBBI!! Apriamolo!!', 'ZEBBI!! Prendiamolo!!', 'ZEBBI!! È morto!!', 'ZEBBI!! Le TN!!'];
 
