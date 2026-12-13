@@ -27,6 +27,8 @@ export const UI = {
     on('skip', () => h.skip());
     for (const b of document.querySelectorAll('.back')) b.addEventListener('click', (e) => { e.stopPropagation(); h.open('menu'); });
     $('heroes').addEventListener('click', (e) => {
+      const tb = e.target.closest('button[data-try]');
+      if (tb) { e.stopPropagation(); h.tryHero(tb.dataset.try); return; }
       const b = e.target.closest('button[data-id]');
       if (b) { e.stopPropagation(); h.hero(b.dataset.id); }
     });
@@ -143,7 +145,8 @@ export const UI = {
       if (sel) btn = `<button class="btn sm on" data-id="${h.id}" disabled>${esc(t('In gioco'))}</button>`;
       else if (owned) btn = `<button class="btn sm" data-id="${h.id}">${esc(t('Scegli'))}</button>`;
       else btn = `<button class="btn sm buy" data-id="${h.id}" ${data.coins < h.price ? 'disabled' : ''}><i class="coin"></i>${nf(h.price)}</button>`;
-      return `<div class="hero ${sel ? 'sel' : ''}"><div class="sw">${sw}</div><div class="hi"><b>${esc(t(h.name))}</b><small>${esc(t(h.desc))}</small></div>${btn}</div>`;
+      const tryb = owned ? '' : `<button class="try" data-try="${h.id}">▶ ${esc(t('Prova una corsa'))}</button>`;
+      return `<div class="hero ${sel ? 'sel' : ''}"><div class="sw">${sw}</div><div class="hi"><b>${esc(t(h.name))}</b><small>${esc(t(h.desc))}</small>${tryb}</div>${btn}</div>`;
     }).join('');
   },
   renderMissions(list, progress, done) {

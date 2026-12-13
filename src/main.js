@@ -220,6 +220,16 @@ shadowize(brawl.group);
 let brawlPending = false, brawlEnd = Infinity, nextBonk = 0;
 function stopBrawl() { brawl.stop(); brawlPending = false; brawlEnd = Infinity; player.hidden = false; player.ko = false; chase.hidden = false; }
 let quipWho = 0;
+// corsa di prova (dal negozio): il personaggio in prova e se la corsa è già partita
+let trial = null, trialDone = false;
+function endTrial() { trial = null; trialDone = false; player.setHero(heroOf(Save.data.sel).spec); shadowize(player.group); }
+// battute del personaggio che stai usando (se ne ha), altrimenti quelle di tutti
+const heroDecks = {};
+function heroSay(kind) {
+  const id = trial || Save.data.sel, L = LINES.HERO_LINES[id];
+  if (!L || !L[kind]) return null;
+  return (heroDecks[id + kind] || (heroDecks[id + kind] = deck(L[kind])))();
+}
 // quando li semini: tu li prendi in giro e uno di loro risponde
 let lastThreat = 0, escReply = 0;
 const BONKS = ['POW!', 'SBAM!', 'BONK!', 'STOK!', 'PAF!', 'TUNF!', 'CIAF!', 'KRAK!', 'ZOT!'];
@@ -480,6 +490,9 @@ function refreshMenu() {
 }
 const handlers = {
   play() {
+    // finita la corsa di prova si torna al personaggio scelto
+    if (trial && trialDone) endTrial();
+    if (trial) trialDone = true;
     runSeq++;
     snd.init(); snd.click();
     const full = state === 'menu';
@@ -518,9 +531,16 @@ const handlers = {
   menu() {
     snd.click();
     if (state === 'pause') endRun(true);
+    if (trial) endTrial();
     newWorld(); worldFresh = true;
     state = 'menu'; UI.hud(false); refreshMenu(); UI.show('menu');
     snd.startMusic(); snd.setProx(0);
+  },
+  // una corsa di prova con un personaggio non ancora comprato; poi si torna al tuo
+  tryHero(id) {
+    trial = id; trialDone = false;
+    player.setHero(heroOf(id).spec); shadowize(player.group);
+    handlers.play();
   },
   hero(id) {
     const h = heroOf(id), d = Save.data;
@@ -587,7 +607,7 @@ function sceneFx(k) {
   else if (k === 'stomp') { snd.stomp(); snd.bleep(0.06); UI.pow(t('CA**O!!')); }
   else if (k === 'scratch') { snd.stopMusic(); snd.scratch(); }
   else if (k === 'shout') { snd.newRun(runSeq); snd.startMusic(); snd.setProx(1); snd.pigeons(); bubbleWho = 0; UI.bubble(t(say.shout()), 0.95); }
-  else if (k === 'oops') UI.bubble(t(say.oops()), 1.0, 'bubble2');
+  else if (k === 'oops') UI.bubble(t(heroSay('oops') || say.oops()), 1.0, 'bubble2');
   else if (k === 'm3') { bubbleWho = 2; UI.bubble(t(voiceOf(2) === 'zebbi' ? say.m3z() : say.m3()), 0.85); }
 }
 function endRun(quit = false) {
@@ -879,7 +899,7 @@ function runLogic(dt) {
       bubbleNext = 1.8;
     }
   }
-  if (lastThreat > 0 && player.threat <= 0) { UI.bubble(t(say.you()), 1.4, 'bubble2'); escReply = 0.9; }
+  if (lastThreat > 0 && player.threat <= 0) { UI.bubble(t(heroSay('you') || say.you()), 1.4, 'bubble2'); escReply = 0.9; }
   lastThreat = player.threat;
   // la risposta arriva da dietro, quando sono già rimasti indietro (fuori dall'inquadratura): te la urlano
   if (escReply > 0 && (escReply -= dt) <= 0) {

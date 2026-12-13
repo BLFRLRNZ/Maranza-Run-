@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LANE_W, HW, SPEED_START, SPEED_MAX, ACCEL, GRAVITY, JUMP_V, SLIDE_TIME, PH, PH_SLIDE, PW, PD, FWD, yawOf, THREAT_TIME, stairOff } from './config.js';
-import { makeRig, makeShadow, poseSlide, poseStumble, poseFall, poseIdle, poseRide, poseScared, resetPose, makePhone, poseKO, landImpact, Blend, capturePose, applyPose, mixPose, POSE_LEN, scooterGeo, poseTumble, groundGap } from './characters.js';
+import { makeRig, makeShadow, poseSelfie, poseSlide, poseStumble, poseFall, poseIdle, poseRide, poseScared, resetPose, makePhone, poseKO, landImpact, Blend, capturePose, applyPose, mixPose, POSE_LEN, scooterGeo, poseTumble, groundGap } from './characters.js';
 import { knock } from './obstacles.js';
 import { MAT } from './materials.js';
 import { SIGN, signUV } from './textures.js';
@@ -33,7 +33,8 @@ export class Player {
   phone(on) {
     this.phoneOn = on;
     if (this.phoneMesh.parent) this.phoneMesh.parent.remove(this.phoneMesh);
-    if (on && this.rig) { this.phoneMesh.position.y = this.rig.handDY || 0; this.rig.elL.add(this.phoneMesh); }
+    // chi ha già il telefono suo in mano (la Baddie) non ne prende un altro
+    if (on && this.rig && !this.rig.spec.phoneR) { this.phoneMesh.position.y = this.rig.handDY || 0; this.rig.elL.add(this.phoneMesh); }
   }
   // posizione libera usata dalla scenetta iniziale
   stage(s, x, y, yaw) {
@@ -349,6 +350,8 @@ export class Player {
       // quando cambia corsia gira un po' il corpo e la testa da quella parte
       const dx = this.lane * LANE_W - this.x;
       r.body.rotation.y -= dx * 0.07; r.head.rotation.y -= dx * 0.05;
+      // la Baddie si filma anche mentre corre, salta e scivola
+      if (r.spec.selfie) poseSelfie(r, t, this.slide > 0 ? 0.85 : 1);
       // l'inciampo entra ed esce morbido sopra la posa
       if (this.stumbleT > 0) {
         const w = Math.sqrt(Math.max(0, Math.sin(Math.PI * (1 - this.stumbleT / 0.45))));
@@ -360,7 +363,7 @@ export class Player {
     }
     if (this.alive && this.turbo <= 0 && this.tumbleT <= 0) r.root.position.y = 0;
     const hk = clamp(1 - Math.max(0, this.y) / 4, 0.35, 1);
-    this.shadow.position.set(this.wx, 0.04, this.wz);
+    this.shadow.position.set(this.wx, (this.gy || 0) + 0.04, this.wz);
     this.shadow.scale.setScalar(1.05 * hk);
     this.shadow.visible = this.y > -0.2 && !this.hidden;
     this.bubble.visible = this.shieldT > 0 && this.alive;

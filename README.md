@@ -22,12 +22,13 @@ In piazza del Duomo pesti per sbaglio le TN nuove a un maranza: lui e i suoi ami
 - Occhio alle edicole: dietro può nascondersi un maranza col coltello che salta nella tua corsia. La corsia dalla parte opposta all'edicola è sempre libera. Se lo prendi a piedi ti svuota le tasche (le monete della corsa gli volano in mano) e perdi tempo, come quando inciampi. Se lo prendi in monopattino fai un capitombolo a terra e lui ti supera col tuo monopattino; i maranza ti raggiungono, e se erano già vicini ti prendono. Se lo prendi saltando col monopattino lo stendi: appena il gioco capisce che lo prenderai la scena va al rallentatore e la telecamera comincia a girarti intorno, così quando il monopattino lo colpisce la vedi di lato; poi completa il giro di 360° e si rimette dietro di te prima di ripartire. Il panettone ti protegge anche da lui.
 - Sulle corsie laterali ogni tanto c'è una postazione dei soldati: un gazebo mimetico con lo stemma e due soldati che applaudono e salutano, convinti che tu e i maranza stiate facendo jogging. Se ci sbatti contro inciampi.
 - Bonus: monopattino (turbo, salta gli ostacoli e gira da solo), panettone (scudo), abbonamento (calamita per le monete).
-- Con le monete, nel Negozio, si sbloccano lo Studente (2500), il Bauscia (7500) e la Sciura (15.000) e si potenziano i bonus: cinque livelli per turbo, panettone, calamita e virale, ognuno li fa durare di più (da 300 a 6000 monete a livello). Ci sono missioni e record.
+- Con le monete, nel Negozio, si sbloccano lo Studente (2500), il Bauscia (7500), la Sciura (15.000) e la Baddie (20.000) e si potenziano i bonus: cinque livelli per turbo, panettone, calamita e virale, ognuno li fa durare di più (da 300 a 6000 monete a livello). Ci sono missioni e record. Ogni personaggio non ancora comprato si può provare per una corsa ("Prova una corsa").
+- La Baddie: coda alta tirata col gel, ciglia finte ed eyeliner, maxi cerchi d'oro, top corto a costine, cargo nero, zeppe bianche, unghie lunghe rosa, mini borsa trapuntata e telefono sempre in mano. Corre filmandosi col braccio alzato, e ha le sue battute (nella scenetta si scusa con un «Amo… erano tarocche?», quando semini i maranza li saluta con un «Ciao povery!»).
 - Le buche e le conche vanno saltate: se ci entri non ne esci più in avanti. Se salti appena in ritardo hai ancora un istante per saltare, e se atterri proprio sul bordo ti aggrappi ma inciampi.
 
 ## Lingue
 
-Il gioco è in italiano e in inglese: si cambia da **Opzioni → Lingua**. In inglese i maranza parlano come i "roadman" di Londra, mentre "Zebbi" e le TN restano come sono. La prima volta il gioco sceglie la lingua del telefono. Le battute dei personaggi sono in `src/lines.js`; le traduzioni di tutte le frasi sono in `src/i18n.js`, dove la chiave è la frase italiana e il valore la traduzione.
+Il gioco è in italiano e in inglese: si cambia da **Opzioni → Lingua**. In inglese i maranza parlano come i "roadman" di Londra, mentre "Zebbi" e le TN restano come sono. La prima volta il gioco sceglie la lingua del telefono. Le battute dei personaggi sono in `src/lines.js` (quelle dei personaggi giocabili in `HERO_LINES`); le traduzioni di tutte le frasi sono in `src/i18n.js`, dove la chiave è la frase italiana e il valore la traduzione.
 
 ## Le zone di Milano
 
@@ -107,3 +108,7 @@ npm run build
 - `dist/index.html`: la versione per la pagina pubblicata su Claude.
 
 ![Navigli](docs/navigli.png)
+
+## Vetrina dei personaggi
+
+`node tools/vetrina/build.mjs` crea `tools/vetrina/vetrina.html`: una pagina che mostra un personaggio scolpito da vicino (davanti, dietro, di lato, faccia, mani, scarpe), da usare mentre se ne costruisce uno nuovo. Nella console: `shoot('baddie', ['front', 'back', 'q3', 'side'], 'run')`.

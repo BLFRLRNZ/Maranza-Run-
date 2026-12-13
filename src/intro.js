@@ -7,6 +7,13 @@ const HK = 0.79 / 0.92;   // i personaggi sono un po' più bassi della scala del
 const mixRot = (o, x, y, z, w) => o.set(o.x + (x - o.x) * w, o.y + (y - o.y) * w, o.z + (z - o.z) * w);
 // telefono: la sinistra lo tiene davanti al petto, la destra scrive (se both), la testa è china sullo schermo
 function phoneHold(r, w, both) {
+  if (r.spec && r.spec.phoneR) {
+    // telefono nella destra (la Baddie): lo tiene davanti al petto, la sinistra con la borsetta aiuta a scrivere
+    mixRot(r.shR.rotation, 0.6, 0.5, 0, w); r.elR.rotation.x += (0.75 - r.elR.rotation.x) * w;
+    if (both) { mixRot(r.shL.rotation, 0.5, -0.45, -0.05, w); r.elL.rotation.x += (1.6 - r.elL.rotation.x) * w; }
+    mixRot(r.head.rotation, -0.45, -0.06, 0, w);
+    return;
+  }
   mixRot(r.shL.rotation, 0.6, -0.5, 0, w); r.elL.rotation.x += (1.5 - r.elL.rotation.x) * w;
   if (both) { mixRot(r.shR.rotation, 0.5, 0.45, 0.05, w); r.elR.rotation.x += (1.6 - r.elR.rotation.x) * w; }
   mixRot(r.head.rotation, -0.45, 0.06, 0, w);

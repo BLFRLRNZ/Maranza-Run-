@@ -92,6 +92,14 @@ export const SOLDIER_OOPS = [
   'Guarda avanti quando corri, ragazzo!', 'Prima si fa stretching!', 'Il gazebo è della Repubblica, eh!',
 ];
 
+// --- battute di un personaggio giocabile, al posto di quelle di tutti (oops: scenetta; you: quando li semini) ---
+export const HERO_LINES = {
+  baddie: {
+    oops: ['Amo… erano tarocche?', 'Ops… stavo in live', 'Ew… le mie zeppe!', 'Sorry amo, ero in story', 'Tranquillo amo, ti tagghio'],
+    you: ['Ciao povery!', 'Byeee, raga!', 'Non siete il mio tipo!', 'Vi blocco tutti!', 'Seguitemi su IG!'],
+  },
+};
+
 // --- chi ti urla dietro quando gli vai addosso ---
 export const TIKTOK_OOPS = ['«Ehi! Il mio video!»', '«Mi hai rovinato la live!»', '«Era il take perfetto!»', '«Lo posto lo stesso, eh!»', '«Ti tagghiamo, sai?»', '«Mille like persi!»'];
 export const BALLETTO_OOPS = ['«Ehi! Il mio video!»', '«Il balletto! Da capo!»', '«Era il trend del giorno!»', '«Cinque, sei, sette, otto… NO!»'];

@@ -303,6 +303,19 @@ export function poseDance(r, t, style) {
     r.hips.position.y = 0.9 - a * 0.05; r.torso.rotation.y = s * 0.2;
   }
 }
+// la Baddie si filma mentre corre: braccio destro alzato davanti, il telefono girato verso la faccia;
+// la testa si mette in posa per la camera. w: quanto prende il posto della posa sotto (0..1)
+export function poseSelfie(r, t, w = 1) {
+  if (w <= 0) return;
+  const b = nz(t * 0.9) * 0.04, k = (a, v) => a + (v - a) * w;
+  // braccio teso in alto davanti a lei, un po' in fuori: il telefono (col polso piegato) guarda la sua faccia,
+  // e da dietro si vede alto sopra la spalla destra con lo schermo acceso
+  r.shR.rotation.set(k(r.shR.rotation.x, 2.05 + b), k(r.shR.rotation.y, 0.15), k(r.shR.rotation.z, 0.34 + b * 0.5));
+  r.elR.rotation.x = k(r.elR.rotation.x, 0.52 + nz(t * 1.3 + 4) * 0.06);
+  r.head.rotation.x += (-0.08 + nz(t * 0.5 + 2) * 0.04) * w;
+  r.head.rotation.y += (-0.16 + nz(t * 0.4 + 7) * 0.05) * w;
+  r.head.rotation.z += 0.06 * w;
+}
 export function poseFilm(r, t) {
   resetPose(r);
   r.shR.rotation.set(1.45, 0, 0.1); r.elR.rotation.x = 0.08;
@@ -419,6 +432,9 @@ export const HEROES = [
     spec: { toon: 'bauscia', skin: 5, hair: '#1e1a17', hairStyle: 'slick', top: '#1f2638', shirt: '#ffffff', tie: '#c0262d', pants: '#1f2638', shoes: '#1a1410', sole: '#0d0d0d', glasses: 'sun', briefcase: '#6b4524' } },
   { id: 'sciura', name: 'La Sciura', price: 15000, desc: 'Pelliccia, perle e zero paura.',
     spec: { toon: 'sciura', skin: 5, hair: '#e6cf92', hairStyle: 'bun', top: '#7b5a3d', coat: true, pants: '#7b5a3d', legs: '#1b1b1b', thinLegs: true, heels: true, shoes: '#141414', pearls: true, glasses: 'sun', handbag: '#8e1f2d' } },
+  // selfie: corre filmandosi col telefono nella destra (phoneR: il telefono è suo, scolpito nella mano destra)
+  { id: 'baddie', name: 'La Baddie', price: 20000, desc: 'Ciglia finte, unghie lunghe e il telefono sempre in mano.',
+    spec: { toon: 'baddie', hair: '#141011', top: '#f5f1ec', pants: '#1b1b1f', handbag: '#ff5fa2', shoes: '#fbfbfb', selfie: true, phoneR: true } },
 ];
 
 // gruppi limitati di varianti per non creare geometrie all'infinito
