@@ -289,11 +289,11 @@ export function charParts(sp) {
       d = S(d, cap(x, y, z, -0.031, 0.017, -0.131, 0.031, 0.017, -0.131, 0.0028, 0.0028), 0.002, ID.mouth);
     } else if (face === 'baddie') {
       // labbra piene col contorno (l'arco di Cupido sopra), chiuse in un mezzo sorriso sicuro di sé
-      let up = ell(x, y - 0.0262, z + 0.1295, 0.0335, 0.0108, 0.0118);
-      up = smin(up, ell(abs(x) - 0.0105, y - 0.0318, z + 0.1305, 0.0135, 0.0062, 0.0085), 0.006);
-      d = U(d, up, 0.006, ID.lips);
-      d = U(d, ell(x, y - 0.0068, z + 0.13, 0.0315, 0.0138, 0.0135), 0.006, ID.lips);
-      d = S(d, cap(x, y, z, -0.032, 0.0162, -0.1355, 0.0345, 0.0196, -0.1352, 0.0034, 0.003), 0.002, ID.mouth);
+      // (abbastanza avanti da uscire dal raccordo del naso, se no il labbro di sopra resta sotto la pelle)
+      let up = ell(x, y - 0.0262, z + 0.1352, 0.0335, 0.0112, 0.0122);
+      up = smin(up, ell(abs(x) - 0.0105, y - 0.032, z + 0.136, 0.0135, 0.0064, 0.0088), 0.006);
+      d = U(d, up, 0.005, ID.lips);
+      d = U(d, ell(x, y - 0.0068, z + 0.1338, 0.0315, 0.0138, 0.0135), 0.005, ID.lips);
     }
     // baffi
     if (sp.baffi && z < -0.1 && abs(y - 0.03) < 0.03) {
@@ -430,8 +430,12 @@ export function charParts(sp) {
       // nude rosato col contorno più scuro, e il lucidalabbra che brilla sul labbro di sotto
       const upper = y > 0.0168;
       const q = upper ? (x / 0.0335) ** 2 + ((y - 0.0262) / 0.0108) ** 2 : (x / 0.0315) ** 2 + ((y - 0.0068) / 0.0138) ** 2;
-      let col = mix(C.lipNude, C.lipLiner, sstep(0.55, 1.05, q));
-      col = mix(col, mix(C.lipNude, WHITE, 0.6), (upper ? 0.35 : 0.85) * Math.pow(max(0, ny * 0.55 - nz * 0.83), 9) * (1 - sstep(0.01, 0.024, abs(x))));
+      let col = mix(C.lipNude, C.lipLiner, 0.75 * sstep(0.6, 0.95, q));
+      // bordo che sfuma nella pelle e la riga della bocca chiusa, un filo all'insù a destra (mezzo sorriso)
+      col = mix(col, C.skin, sstep(1.0, 1.25, q) * 0.7);
+      col = mix(col, lin('#3b1715'), cov(abs(y - (0.0172 + 0.05 * x + 0.9 * x * x)) - 0.0012, 0.0011) * (1 - sstep(0.03, 0.036, abs(x))));
+      // lucidalabbra: un punto di luce sul davanti del labbro di sotto (non sul bordo, se no sembrano denti)
+      if (!upper) col = mix(col, mix(C.lipNude, WHITE, 0.5), 0.55 * Math.pow(max(0, -nz * 0.92 + ny * 0.25), 14) * (1 - sstep(0.008, 0.02, abs(x))) * sstep(0.013, 0.007, y) * sstep(-0.006, 0.0, y));
       return col;
     }
     if (id === ID.lips) return C.lipstick;

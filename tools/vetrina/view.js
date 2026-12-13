@@ -43,7 +43,7 @@ function pose(r, kind, t) {
   else if (kind === 'walkphone') CH.poseWalk(r, t * 6, true);
   else if (kind === 'idle') CH.poseIdle(r, t);
   else CH.resetPose(r);
-  if (r.spec.selfie && CH.poseSelfie && kind !== 'walkphone') CH.poseSelfie(r, t, 1);
+  if (r.spec.selfie && CH.poseSelfie && kind !== 'walkphone' && kind !== 'still') CH.poseSelfie(r, t, 1);
   if (window.tune) { const [a, b, c, e] = window.tune; r.shR.rotation.set(a, b, c); r.elR.rotation.x = e; }
 }
 // più pose della stessa figura, una per riquadro: tunes = [[sx, sy, sz, gomito], ...]
@@ -70,7 +70,7 @@ window.shootTunes = async (id, tunes, view = 'front', kind = 'run', t = 0.25) =>
 // viste: [px, py, pz, tx, ty, tz, fov]
 const VIEWS = {
   front: [0, 1.05, -4.6, 0, 0.98, 0, 30], back: [0, 1.05, 4.6, 0, 0.98, 0, 30], q3: [-2.6, 1.3, -3.6, 0, 0.98, 0, 30], side: [4.6, 1.05, 0, 0, 0.98, 0, 30],
-  game: [0, 3.0, 4.9, 0, 0.9, -2, 52], face: [0, 1.66, -1.05, 0, 1.64, 0, 22], face3: [-0.75, 1.68, -0.8, 0, 1.64, 0, 22], hair: [1.05, 1.6, 0.25, 0, 1.55, 0.05, 30],
+  game: [0, 3.0, 4.9, 0, 0.9, -2, 52], face: [0, 1.66, -1.05, 0, 1.64, 0, 22], mouth: [0, 1.515, -0.72, 0, 1.515, 0, 14], mouth3: [-0.42, 1.52, -0.6, 0, 1.515, -0.1, 16], face3: [-0.75, 1.68, -0.8, 0, 1.64, 0, 22], hair: [1.05, 1.6, 0.25, 0, 1.55, 0.05, 30],
   handL: [-0.55, 0.8, -0.7, -0.3, 0.78, -0.05, 26], handR: [0.55, 1.3, -0.9, 0.25, 1.25, -0.2, 30], shoes: [0.65, 0.25, -0.85, 0.06, 0.1, 0, 24], torso: [0, 1.15, -1.5, 0, 1.1, 0, 26],
 };
 window.shoot = async (id, views, kind = 'idle', t = 0.3) => {
