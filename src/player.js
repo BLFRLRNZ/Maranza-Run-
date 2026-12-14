@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LANE_W, HW, SPEED_START, SPEED_MAX, ACCEL, GRAVITY, JUMP_V, SLIDE_TIME, PH, PH_SLIDE, PW, PD, FWD, yawOf, THREAT_TIME, stairOff } from './config.js';
-import { makeRig, makeShadow, poseSelfie, poseSlide, poseStumble, poseFall, poseIdle, poseRide, poseScared, resetPose, makePhone, poseKO, landImpact, Blend, capturePose, applyPose, mixPose, POSE_LEN, scooterGeo, poseTumble, groundGap } from './characters.js';
+import { makeRig, makeShadow, poseSelfie, poseChill, poseSlide, poseStumble, poseFall, poseIdle, poseRide, poseScared, resetPose, makePhone, poseKO, landImpact, Blend, capturePose, applyPose, mixPose, POSE_LEN, scooterGeo, poseTumble, groundGap } from './characters.js';
 import { knock } from './obstacles.js';
 import { releaseRig } from './toon/toon.js';
 import { MAT, shadowize } from './materials.js';
@@ -34,8 +34,8 @@ export class Player {
   phone(on) {
     this.phoneOn = on;
     if (this.phoneMesh.parent) this.phoneMesh.parent.remove(this.phoneMesh);
-    // chi ha già il telefono suo in mano (la Baddie) non ne prende un altro
-    if (on && this.rig && !this.rig.spec.phoneR) { this.phoneMesh.position.y = this.rig.handDY || 0; this.rig.elL.add(this.phoneMesh); }
+    // chi ha già il telefono suo in mano (la Baddie) non ne prende un altro; il Fattone ha le patatine
+    if (on && this.rig && !this.rig.spec.phoneR && !this.rig.spec.chips) { this.phoneMesh.position.y = this.rig.handDY || 0; this.rig.elL.add(this.phoneMesh); }
   }
   // posizione libera usata dalla scenetta iniziale
   stage(s, x, y, yaw) {
@@ -365,6 +365,8 @@ export class Player {
       r.body.rotation.y -= dx * 0.07; r.head.rotation.y -= dx * 0.05;
       // la Baddie si filma anche mentre corre, salta e scivola
       if (r.spec.selfie) poseSelfie(r, t, this.slide > 0 ? 0.85 : 1);
+      // il Fattone corre con calma olimpica, e ogni tanto si mangia una patatina
+      if (r.spec.chill) poseChill(r, t, 1, this.slide > 0 ? 'slide' : this.air || this.falling ? 'air' : 'run');
       // l'inciampo entra ed esce morbido sopra la posa
       if (this.stumbleT > 0) {
         const w = Math.sqrt(Math.max(0, Math.sin(Math.PI * (1 - this.stumbleT / 0.45))));

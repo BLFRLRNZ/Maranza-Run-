@@ -98,6 +98,11 @@ export const HERO_LINES = {
     oops: ['Amo… erano tarocche?', 'Ops… stavo in live', 'Ew… le mie zeppe!', 'Sorry amo, ero in story', 'Tranquillo amo, ti tagghio'],
     you: ['Ciao povery!', 'Byeee, raga!', 'Non siete il mio tipo!', 'Vi blocco tutti!', 'Seguitemi su IG!'],
   },
+  // il Fattone: lento, gentile, sempre con un po' di fame
+  fattone: {
+    oops: ['Bro… erano tue?', 'Ops… pensavo fosse un tappeto', 'Scusa fra… sono un po’ lento', 'Tranqui bro… tranqui', 'Uh… che morbide', 'Fra… le scarpe… respirano?'],
+    you: ['Bro… ma perché corriamo?', 'Raga… facciamo pace?', 'Patatina, qualcuno?', 'Calma, fra… calma', 'Ci vediamo… forse', 'Ho fame, raga…'],
+  },
 };
 
 // --- chi ti urla dietro quando gli vai addosso ---

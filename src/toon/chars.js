@@ -42,6 +42,17 @@ export const CHARS = [
     res: { head: 1.2, torso: 1.6, armFR: 1.1, armFLsrc: 1.2 },
     shoe: { style: 'zeppa', upper: '#fbfbfb', wave: '#ff8fbf', mid: '#ffffff', air: '#ffffff', sole: '#f3cfe0', lace: '#fbfbfb' },
   },
+  // il Fattone: felpona XXL tie-dye col cappuccio tirato su e i ciuffi che escono sulla fronte, palpebre a mezz'asta,
+  // sorriso beato e barba incolta, tuta grigia larga, calzini bianchi a righe nelle ciabatte, busta di patatine in mano
+  {
+    id: 'fattone', group: 'giocatori', name: 'Il Fattone', tag: 'Felpa XXL, ciabatte coi calzini e patatine: corre, ma con calma.',
+    skin: '#e3b08a', hair: '#6b4a2e', hairStyle: 'cappuccio', hoodUp: true, cap: null,
+    face: 'fattone', top: 'felpona', tuta: '#9b6bff', dye: ['#ff5fa2', '#ffb13d', '#ffe14d', '#5fd68f', '#4fc8ee', '#9b6bff'], collar: 'cappuccio',
+    legs: 'jogger', pants: '#8f9198', socks: ['#2f6fd6', '#e2482d'], handR: 'patatine', chip: true,
+    chips: { bag: '#ffcf33', band: '#e8332b', logo: '#ffffff' },
+    res: { head: 1.3, torso: 1.9, armFR: 1.55 },
+    shoe: { style: 'ciabatta', upper: '#1d1d22', wave: '#f2f2f2', mid: '#2a2a30', air: '#2a2a30', sole: '#121215', lace: '#1d1d22' },
+  },
   {
     id: 'capo', group: 'maranza', name: 'Il Capo', tag: 'Le TN nuove di zecca. Guai a chi gliele pesta.',
     skin: '#d49a6c', hair: '#1b130e', hairStyle: 'fade', cap: { color: '#d3202f', under: '#26302b', back: false },
@@ -146,7 +157,7 @@ const ID = {
   outsole: 21, midsole: 22, upper: 23, lace: 24, hood: 26, cord: 27, spk: 28, spkDark: 29, spkStrap: 30, lips: 31, pearl: 32, pack: 33, pstrap: 34, pocket: 35, shirt: 36, tie: 37, lapel: 38, fur: 39,
   blouse: 40, ankle: 41, sockDark: 42, toecap: 43, leather: 44, case: 45, caseMetal: 46, hbag: 47, watch: 48, roll: 49, foot: 50,
   scrunchie: 51, hoop: 52, baffi: 53, badge: 54, belt: 55, buckle: 56, scarf: 57, camBody: 58, lens: 59, button: 60,
-  nail: 61, phone: 62, screen: 63, bagChain: 64,
+  nail: 61, phone: 62, screen: 63, bagChain: 64, chips: 65, chipsSeam: 66, chip: 67,
 };
 const EX = 0.052, EY = 0.105, EZ = -0.118, ER = 0.034;
 export const EYE = { x: EX, y: EY, z: EZ, r: ER };
@@ -171,6 +182,11 @@ const CURLS = [];
 const PONY = [[0, 0.284, 0.075, 0.036], [0, 0.302, 0.14, 0.046], [0, 0.25, 0.196, 0.052], [0, 0.13, 0.214, 0.05], [0, 0.01, 0.2, 0.043], [0, -0.09, 0.176, 0.032], [0.004, -0.165, 0.158, 0.012]];
 // ciuffo spettinato dello studente
 const TUFTS = [[-0.06, 0.272, -0.088, 0.05], [0.0, 0.29, -0.097, 0.054], [0.064, 0.268, -0.082, 0.048], [0.1, 0.222, -0.065, 0.04], [-0.102, 0.232, -0.062, 0.042], [0.0, 0.312, -0.01, 0.06], [-0.07, 0.3, 0.05, 0.05], [0.07, 0.298, 0.04, 0.05]];
+// ciuffi del Fattone che escono dal cappuccio sulla fronte: [da x, y, z, a x, y, z, raggio, raggio]
+const FRINGE = [
+  [-0.052, 0.214, -0.13, -0.066, 0.172, -0.136, 0.011, 0.005], [0.012, 0.212, -0.135, 0.024, 0.166, -0.14, 0.011, 0.005],
+  [0.064, 0.206, -0.122, 0.082, 0.17, -0.122, 0.01, 0.0045],
+];
 
 export function charParts(sp) {
   const C = {
@@ -187,9 +203,13 @@ export function charParts(sp) {
     vgreen: lin('#5d6b3a'), vbrown: lin('#6e5032'), vdark: lin('#262b1c'), vsand: lin('#a39466'), belt: lin('#2b2a22'), scrunchie: lin(sp.scrunchie || '#f7f3ea'),
     nail: lin(sp.nails || '#ff4f9a'), phone: lin(sp.phone || '#ff6fae'), screen: lin('#bfe3ff'), screenDark: lin('#1a2a4a'),
     lipNude: lin('#a85a5c'), lipLiner: lin('#5a2826'), liner: lin('#0d0a0a'), shadowEye: lin('#8a5a4a'), bronze: lin('#9a5a3a'), glow: lin('#ffd9c4'),
+    dye: (sp.dye || [sp.tuta]).map(lin), sockA: lin(sp.socks ? sp.socks[0] : '#2f6fd6'), sockB: lin(sp.socks ? sp.socks[1] : '#e2482d'),
+    chips: lin(sp.chips ? sp.chips.bag : '#ffcf33'), chipsBand: lin(sp.chips ? sp.chips.band : '#e8332b'), chipsLogo: lin(sp.chips ? sp.chips.logo : '#ffffff'), chip: lin('#f2c14e'),
   };
   const back = sp.cap && sp.cap.back, face = sp.face, hs = sp.hairStyle, top = sp.top, legs = sp.legs || 'tuta', shoeStyle = sp.shoe.style;
-  const tutaLike = top === 'tuta' || top === 'rider' || top === 'felpa' || top === 'maglia' || top === 'mimetica';
+  const xxl = top === 'felpona'; // felpa oversize che arriva sotto il sedere, con le spalle cadenti
+  const hoodUp = !!sp.hoodUp; // cappuccio tirato su: fa parte della testa
+  const tutaLike = top === 'tuta' || top === 'rider' || top === 'felpa' || top === 'maglia' || top === 'mimetica' || xxl;
   const bare = top === 'crop'; // braccia nude (top senza maniche)
   const coatLike = top === 'pelliccia' || top === 'cappotto';
   const beret = sp.cap && sp.cap.kind === 'basco';
@@ -204,10 +224,14 @@ export function charParts(sp) {
       case 'stanco': return ey + 0.004 + 0.03 * ex;
       case 'rossetto': return ey - 0.011 + 0.02 * ex;
       case 'baddie': return ey - 0.0105 + 0.06 * ex;
+      // palpebre pesanti a mezz'asta, un filo più giù verso l'esterno
+      case 'fattone': return ey + 0.0075 + 0.035 * ex;
       default: return ey - 0.006 - 0.05 * ex;
     }
   };
-  const lowLine = (ex, ey) => (face === 'ghigno' || face === 'sorriso' ? ey + 0.016 + 0.03 * ex : face === 'baddie' ? ey + 0.019 - 0.07 * ex : ey + 0.021 + 0.05 * ex);
+  // bocca del Fattone: bordo di sopra quasi dritto, di sotto a U, gli angoli che salgono
+  const grinTop = (x) => 0.0235 + 2.2 * x * x + 0.05 * x, grinBot = (x) => -0.0045 + 11.5 * x * x - 0.04 * x;
+  const lowLine = (ex, ey) => (face === 'ghigno' || face === 'sorriso' ? ey + 0.016 + 0.03 * ex : face === 'baddie' ? ey + 0.019 - 0.07 * ex : face === 'fattone' ? ey + 0.0175 + 0.02 * ex : ey + 0.021 + 0.05 * ex);
   function brows(x, y, z) {
     const X = abs(x);
     const two = (a, b, c, r1, r2, r3) => min(cap(X, y, z, a[0], a[1], a[2], b[0], b[1], b[2], r1, r2), cap(X, y, z, b[0], b[1], b[2], c[0], c[1], c[2], r2, r3));
@@ -219,6 +243,8 @@ export function charParts(sp) {
       case 'rossetto': return two([0.022, 0.158, -0.141], [0.055, 0.173, -0.131], [0.09, 0.162, -0.104], 0.0068, 0.0062, 0.0046);
       // sopracciglia scolpite: piene all'attacco, arco alto, coda sottile
       case 'baddie': return two([0.02, 0.156, -0.141], [0.062, 0.178, -0.129], [0.096, 0.161, -0.1], 0.0102, 0.009, 0.005);
+      // alte e rilassate, un po' arruffate: l'aria di chi si stupisce di tutto
+      case 'fattone': return two([0.019, 0.173, -0.14], [0.054, 0.184, -0.13], [0.09, 0.168, -0.103], 0.0098, 0.0094, 0.0064);
       default: {
         // uno su (scettico) e uno giù
         const up = x > 0 ? 0.016 : 0;
@@ -270,6 +296,12 @@ export function charParts(sp) {
       d = S(d, m, 0.006, ID.mouth);
       d = U(d, ell(x, y - 0.019, z + 0.115, 0.038, 0.007, 0.012), 0, ID.teeth);
       d = U(d, ell(x, y + 0.01, z + 0.12, 0.034, 0.009, 0.01), 0.01, ID.skin);
+    } else if (face === 'fattone') {
+      // sorrisone beato a mezzaluna: sopra dritto coi denti, sotto tondo; gli angoli salgono verso le guance
+      // (denti e lingua sono dipinti sul fondo della bocca: scolpiti, così piccoli, verrebbero seghettati)
+      const m = max(max(y - grinTop(x), grinBot(x) - y) * 0.85, ell(x, y - 0.012, z + 0.132, 0.062, 0.04, 0.024));
+      d = S(d, m, 0.004, ID.mouth);
+      d = U(d, ell(x, y + 0.0125, z + 0.1205, 0.032, 0.0082, 0.0095), 0.01, ID.skin);
     } else if (face === 'parla') {
       d = S(d, ell(x + 0.006, y - 0.014, z + 0.13, 0.024, 0.016, 0.022), 0.006, ID.mouth);
       d = U(d, ell(x + 0.006, y + 0.006, z + 0.121, 0.026, 0.009, 0.01), 0.01, ID.skin);
@@ -346,6 +378,14 @@ export function charParts(sp) {
       for (let i = 1; i < PONY.length; i++) { const a = PONY[i - 1], b = PONY[i]; hm = smin(hm, cap(x, y, z, a[0], a[1], a[2], b[0], b[1], b[2], a[3], b[3]), i === 1 ? 0.03 : 0.012); }
       lastHair = hm + 0.0014 * sin(x * 230 + 3 * sin(y * 24)); d = U(d, lastHair, 0.006, ID.hairTop);
       { const cy = y - 0.293, cz = z - 0.112; d = U(d, torusY(x, cy * 0.30 + cz * 0.954, -cy * 0.954 + cz * 0.30, 0.039, 0.0105), 0.003, ID.scrunchie); }
+    } else if (hs === 'cappuccio' && y > 0.0) {
+      // sotto il cappuccio: capelli spettinati che scendono sulla fronte con la frangia sfilacciata
+      let hm = ell(x, y - 0.148, z - 0.004, 0.147, 0.155, 0.159);
+      const edge = 0.196 + 0.005 * sin(x * 58 + 1) + 0.0025 * sin(x * 141 + 2) + 0.028 * sstep(0.06, 0.12, abs(x));
+      hm = smax(hm, -(y - (0.09 + (edge - 0.09) * sstep(-0.02, -0.12, z) - 0.05 * sstep(0.03, 0.14, z))), 0.014);
+      if (z < -0.04 && y > 0.13) for (const f of FRINGE) hm = smin(hm, cap(x, y, z, f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7]), 0.01);
+      hm += 0.0022 * sin(Math.atan2(x, z) * 16 + y * 30);
+      lastHair = hm; d = U(d, hm, 0.006, ID.hairTop);
     } else if (hs === 'chignon' && y > 0.01) {
       let hm = ell(x, y - 0.16, z - 0.01, 0.153, 0.163, 0.168);
       hm = smax(hm, -(y - (0.085 + 0.125 * sstep(-0.02, -0.12, z) - 0.03 * sstep(0.03, 0.14, z))), 0.025);
@@ -362,8 +402,34 @@ export function charParts(sp) {
       d = U(d, max(abs(y - yb - 0.004) - 0.011, ell(x, y - 0.135, z - 0.005, 0.163, 0.171, 0.174)), 0.003, ID.brim);
       d = U(d, ell(x + 0.064, y - 0.218, z + 0.137, 0.018, 0.022, 0.009), 0.002, ID.badge);
     }
-    // cappellino (anche girato all'indietro)
-    if (sp.cap && !beret) {
+    // cappuccio tirato su: un guscio morbido intorno alla testa, aperto sulla faccia, che scende a coprire il collo
+    if (hoodUp) {
+      const ho = hoodOut(x, y, z);
+      if (ho < 0.05) {
+        // vuoto solo davanti, dove si vede dentro dall'apertura; dietro è pieno (niente superfici nascoste)
+        let hd = max(ho, -max(ho + 0.017, z - 0.035));
+        hd = smax(hd, -hoodOpen(x, y, z), 0.007);
+        // orlo arrotolato intorno alla faccia
+        if (z < 0.02) hd = smin(hd, max(sqrt(hoodEll(x, y) ** 2 + (ho + 0.0085) ** 2) - 0.0105, z - 0.0), 0.006);
+        d = U(d, hd, 0.004, ID.hood);
+      }
+    }
+    // cappellino (anche girato all'indietro); col cappuccio su, più grande e appoggiato sopra
+    if (sp.cap && !beret) { const k = hoodUp ? 1.18 : 1; d = capSDF(d / k, x / k, y / k, z / k) * k; }
+    return d;
+  }
+  // cappuccio: forma esterna, ellisse dell'apertura (nel piano della faccia) e il taglio davanti
+  function hoodOut(x, y, z) {
+    // calotta morbida intorno alla testa, un filo a punta dietro in alto; sotto si stringe sul collo
+    let h = ell(x, y - 0.138, z - 0.02, 0.168, 0.174, 0.177);
+    h = smin(h, ell(x, y - 0.19, z - 0.09, 0.09, 0.09, 0.09), 0.04);
+    h = smin(h, cap(x, y, z, 0, 0.0, 0.028, 0, -0.1, 0.032, 0.13, 0.11), 0.07);
+    return smax(h, -(y + 0.125), 0.02);
+  }
+  const hoodEll = (x, y) => (sqrt((x / 0.128) ** 2 + ((y - 0.092) / 0.162) ** 2) - 1) * 0.128;
+  const hoodOpen = (x, y, z) => max(hoodEll(x, y), z - 0.0);
+  function capSDF(d, x, y, z) {
+    {
       const zz = back ? -(z - 0.005) + 0.005 : z;
       let crown = ell(x, y - 0.135, zz - 0.005, 0.156, 0.164, 0.167);
       crown = smin(crown, ell(x, y - 0.19, zz + 0.03, 0.14, 0.12, 0.125), 0.03);
@@ -389,6 +455,14 @@ export function charParts(sp) {
     return paintHeadId(x, y, z, nx, ny, nz, id);
   }
   function paintHeadId(x, y, z, nx, ny, nz, id) {
+    if (id === ID.hood) {
+      // tie-dye a spirale con il centro dietro la testa; dentro il cappuccio la stoffa è in ombra,
+      // in mezzo passa la cucitura dalla fronte alla nuca
+      let col = xxl ? spiral(-x, y - 0.15, 1.15) : C.tuta;
+      if (hoodOut(x, y, z) < -0.009) col = mix(col, BLACK, 0.5);
+      else if (z > -0.2 && y > 0.0) col = mix(col, mix(col, BLACK, 0.4), cov(abs(x) - 0.0016, 0.0014) * sstep(-0.12, -0.05, z + 0.4 * (0.3 - y)));
+      return col;
+    }
     if (id === ID.hoop) return C.hoop;
     if (id === ID.baffi) return mix(C.hair, BLACK, 0.15);
     if (id === ID.scrunchie) return C.scrunchie;
@@ -408,6 +482,7 @@ export function charParts(sp) {
       if (hs === 'gel') return mix(C.hair, WHITE, 0.16 * Math.pow(max(0, sin(x * 150)), 6) + 0.06 * sstep(0.25, 0.3, y));
       if (hs === 'chignon') return mix(C.hair, mix(C.hair, BLACK, 0.35), 0.5 + 0.5 * sin(Math.atan2(x, z - 0.01) * 22 + 1.2));
       if (hs === 'ciuffo') return mix(mix(C.hair, BLACK, 0.18 * (0.5 + 0.5 * sin(Math.atan2(x, z) * 14 + y * 20))), WHITE, 0.08 * sstep(0.25, 0.32, y));
+      if (hs === 'cappuccio') return mix(mix(C.hair, BLACK, 0.25 * (0.5 + 0.5 * sin(x * 160 + 2 * sin(y * 60)))), WHITE, 0.12 * Math.pow(max(0, -nz * 0.6 + ny * 0.5), 4));
       if (hs === 'codaLunga') {
         // nero lucido: sulla testa pettinati all'indietro, lungo la coda le ciocche, e la luce che ci scivola sopra
         const pony = z > 0.13 || y > 0.27;
@@ -425,6 +500,12 @@ export function charParts(sp) {
       }
       return mix(C.hair, mix(C.hair, WHITE, 0.1), sstep(0.2, 0.32, y) * 0.6);
     }
+    if (id === ID.mouth && face === 'fattone') {
+      // denti di sopra (una fascia bianca sotto il labbro) e la lingua sul fondo
+      const tp = grinTop(x), bt = grinBot(x);
+      let col = mix(lin('#3a1412'), lin('#b8505a'), sstep(bt + 0.011, bt + 0.004, y));
+      return mix(col, mix(C.teeth, lin('#d8d0c4'), sstep(tp - 0.004, tp - 0.009, y)), sstep(tp - 0.0105, tp - 0.0085, y));
+    }
     if (id === ID.mouth) return face === 'rossetto' ? mix(C.lipstick, BLACK, 0.5) : face === 'baddie' ? lin('#3b1715') : C.lip;
     if (id === ID.lips && face === 'baddie') {
       // nude rosato col contorno più scuro, e il lucidalabbra che brilla sul labbro di sotto
@@ -438,7 +519,7 @@ export function charParts(sp) {
       if (!upper) col = mix(col, mix(C.lipNude, WHITE, 0.5), 0.55 * Math.pow(max(0, -nz * 0.92 + ny * 0.25), 14) * (1 - sstep(0.008, 0.02, abs(x))) * sstep(0.013, 0.007, y) * sstep(-0.006, 0.0, y));
       return col;
     }
-    if (id === ID.lips) return C.lipstick;
+    if (id === ID.lips) return face === 'fattone' ? lin('#c0545e') : C.lipstick;
     if (id === ID.teeth) return C.teeth;
     if (id === ID.pearl) return C.pearl;
     if ((id === ID.brow || id === ID.skin || id === ID.lid) && y > 0.12 && y < 0.2 && z < -0.08)
@@ -462,7 +543,7 @@ export function charParts(sp) {
     if (id === ID.skin) {
       let col = C.skin;
       // sfumatura rasata ai lati e dietro (e sotto la chiusura del cappellino)
-      const fadeK = hs === 'fade' ? (beret ? 0.7 : 0.85) : hs === 'ricci' ? 0.78 : hs === 'chignon' || hs === 'coda' || hs === 'codini' || hs === 'lunghi' ? 0 : 0.45;
+      const fadeK = hs === 'fade' ? (beret ? 0.7 : 0.85) : hs === 'ricci' ? 0.78 : hs === 'chignon' || hs === 'coda' || hs === 'codini' || hs === 'lunghi' || hs === 'cappuccio' ? 0 : 0.45;
       if (fadeK > 0) {
         const hy = (hs === 'fade' ? 0.055 : 0.035) - 0.08 * sstep(-0.05, 0.12, z);
         let t = sstep(hy, hy + 0.1, y) * sstep(-0.088, -0.062, z);
@@ -474,6 +555,19 @@ export function charParts(sp) {
       // occhiaie dello studente, fard della sciura
       if (face === 'stanco') { const ex = abs(x) - EX, ey = y - EY; col = mix(col, mix(col, [0.35, 0.25, 0.4], 0.5), cov(sqrt(ex * ex * 0.6 + (ey + 0.036) * (ey + 0.036) * 4) - 0.022, 0.01) * (z < -0.08 ? 1 : 0)); }
       if (face === 'rossetto') { const cx = abs(x) - 0.072, cy = y - 0.05; col = mix(col, mix(col, [0.95, 0.35, 0.4], 0.45), cov(sqrt(cx * cx + cy * cy) - 0.026, 0.016) * (z < -0.06 ? 1 : 0)); }
+      if (face === 'fattone' && z < -0.02) {
+        // occhiaie leggere e barba incolta di qualche giorno: mascella, mento (più fitta sul pizzetto) e sopra il labbro
+        const ex = abs(x) - EX, ey = y - EY, X = abs(x);
+        col = mix(col, mix(col, [0.42, 0.27, 0.36], 0.4), cov(sqrt(ex * ex * 0.6 + (ey + 0.035) * (ey + 0.035) * 4) - 0.02, 0.01));
+        let b = sstep(0.004, -0.01, y + 0.006 - 0.75 * max(0, X - 0.05));
+        b = max(b, 0.6 * sstep(0.004, 0.0, X - 0.04) * sstep(0.027, 0.032, y) * sstep(0.05, 0.045, y));
+        b *= 1 - sstep(-0.012, -0.006, y) * sstep(0.036, 0.03, X);
+        if (b > 0) {
+          const sp1 = 0.5 + 0.5 * sin(x * 690 + 3 * sin(y * 510)) * sin(y * 640 + 3 * sin(z * 580));
+          const goat = sstep(0.02, 0.011, X) * sstep(-0.036, -0.024, y) * sstep(-0.006, -0.013, y);
+          col = mix(col, mix(C.hair, C.skin, 0.3), b * (0.16 + 0.2 * sp1) + goat * 0.4);
+        }
+      }
       if (face === 'baddie' && z < -0.05) {
         // trucco: codina dell'eyeliner, bronzer sotto lo zigomo, illuminante sopra e il neo vicino al labbro
         const ex = abs(x) - EX, ey = y - EY;
@@ -506,6 +600,43 @@ export function charParts(sp) {
     b += fold(y, 0.2, 0.36, 0.0022, 48) * (z < 0 ? 0.8 + 0.2 * sin(x * 31) : 0.3);
     return b;
   }
+  // felpona XXL: larga, lunga fin sotto il sedere, con le spalle cadenti e la stoffa in più che fa pieghe
+  function felpona(x, y, z, P) {
+    const X = abs(x);
+    let b = cap(x, y, z / 0.74, 0, -0.05, 0, 0, 0.385, 0.014, 0.21, 0.214) * 0.74;
+    b = smin(b, P - 0.025, 0.03);
+    b = smax(b, -(y + 0.045), 0.03);
+    b = smin(b, ell(X - 0.172, y - 0.445, z, 0.1, 0.078, 0.102), 0.07);
+    { const t = 1 - sstep(-0.03, 0.15, y); b += t * 0.0045 * sin(Math.atan2(x, z) * 8 + 0.7 * sin(y * 25)); }
+    b += fold(y, 0.12, 0.36, 0.003, 40) * (z < 0 ? 0.8 + 0.2 * sin(x * 27) : 0.5);
+    return b;
+  }
+  // elastico in fondo alla felpona: un tubo morbido intorno ai fianchi, un filo più stretto della felpa
+  const pocketW = (y) => 0.142 - 0.24 * (y - 0.012);
+  // borselli e marsupi sopra la felpona stanno un po' più avanti
+  const BZ = xxl ? 0.026 : 0;
+  const bandX = (x, y, z) => smax(cap(x, y, z / 0.74, 0, -0.2, 0, 0, 0.2, 0.012, 0.2, 0.2) * 0.74, abs(y + 0.075) - 0.032, 0.008);
+  // col cappuccio tirato su, intorno al collo resta la stoffa del cappuccio (sotto quella della testa)
+  function hoodNeck(x, y, z) {
+    let h = cap(x, y, z, 0, 0.47, 0.03, 0, 0.6, 0.045, 0.158, 0.134);
+    h = smax(h, y - 0.625, 0.02);
+    return smax(h, -cap(x, y, z, 0, 0.45, 0.012, 0, 0.8, 0.014, 0.066), 0.01);
+  }
+  // ---------------- Tie-dye ----------------
+  // a spirale: i colori girano intorno a un centro (sul petto, tra le scapole, dietro il cappuccio),
+  // con i bordi sfrangiati e qualche striatura chiara dove la stoffa piegata non ha preso il colore
+  function dyeCol(s, g) {
+    const n = C.dye.length, f = ((s % n) + n) % n, i = Math.floor(f), t = f - i;
+    const col = mix(C.dye[i], C.dye[(i + 1) % n], sstep(0.6, 1.0, t));
+    return mix(col, mix(col, WHITE, 0.6), g);
+  }
+  function spiral(u, v, k = 1) {
+    const r = sqrt(u * u + v * v), th = Math.atan2(v, u), n = C.dye.length;
+    const s = (th / (2 * Math.PI)) * n + r * 11 * k + 0.3 * sin(r * 55 * k + th * 4) + 0.1 * sin(u * 130 + v * 85);
+    const g = 0.45 * Math.pow(max(0, sin(th * 11 + r * 26 + 0.9 * sin(r * 70))), 16) * sstep(0.02, 0.07, r);
+    return dyeCol(s, g);
+  }
+  const dyeTorso = (x, y, z) => (z < 0 ? spiral(x, y - 0.27) : spiral(-x, y - 0.3));
   function suit(x, y, z, P) {
     const X = abs(x);
     let b = cap(x, y, z / 0.68, 0, -0.05, 0, 0, 0.39, 0.014, 0.176, 0.2) * 0.68;
@@ -588,11 +719,18 @@ export function charParts(sp) {
       if (lx > 0.03) d = U(d, max(max(abs(y + 0.16) - 0.07, abs(z - 0.006) - 0.052), shell(thighBase(lx, y, z), 0.005)), 0.002, ID.pocket);
     }
     if (tutaLike) {
-      d = U(d, bandD(x, y, z, P), 0.004, ID.collar);
-      const jb = jacket(x, y, z, P);
+      d = U(d, xxl ? bandX(x, y, z) : bandD(x, y, z, P), 0.004, ID.collar);
+      const jb = xxl ? felpona(x, y, z, P) : jacket(x, y, z, P);
       d = U(d, jb, 0.006, ID.jacket);
       surf = jb;
-      if (sp.collar === 'alto') { const cl = collar(x, y, z); d = U(d, cl, 0.02, ID.collar); surf = min(jb, cl); }
+      if (hoodUp) {
+        // cappuccio su: intorno al collo la sua stoffa, e i cordini che escono da sotto e pendono sul petto
+        const hn = hoodNeck(x, y, z); d = U(d, hn, 0.02, ID.hood); surf = min(jb, hn);
+        if (z < -0.08 && y > 0.36) {
+          for (const s of [-1, 1]) d = U(d, cap(x, y, z, s * 0.045, 0.565, -0.14, s * 0.051, 0.418, -0.166, 0.0088, 0.0088), 0.004, ID.cord);
+          for (const s of [-1, 1]) d = U(d, cap(x, y, z, s * 0.051, 0.422, -0.166, s * 0.052, 0.392, -0.169, 0.011, 0.011), 0.003, ID.metal);
+        }
+      } else if (sp.collar === 'alto') { const cl = collar(x, y, z); d = U(d, cl, 0.02, ID.collar); surf = min(jb, cl); }
       else if (sp.collar === 'camicia') {
         let sc = rcylY(x, y, z, 0.07, 0.575, 0.645, 0.009);
         sc = smax(sc, -cap(x, y, z, 0, 0.5, 0.012, 0, 0.8, 0.014, 0.058), 0.004);
@@ -605,7 +743,7 @@ export function charParts(sp) {
         for (const s of [-1, 1]) d = U(d, cap(x, y, z, s * 0.04, 0.55, -0.078, s * 0.044, 0.432, -0.146, 0.0085, 0.0085), 0.004, ID.cord);
         for (const s of [-1, 1]) d = U(d, cap(x, y, z, s * 0.044, 0.436, -0.146, s * 0.045, 0.406, -0.15, 0.0108, 0.0108), 0.003, ID.metal);
       }
-      if (sp.collar === 'alto') d = U(d, rbox(x, y - 0.598, z + 0.079, 0.0065, 0.016, 0.0042, 0.003), 0.002, ID.metal);
+      if (sp.collar === 'alto' && !hoodUp) d = U(d, rbox(x, y - 0.598, z + 0.079, 0.0065, 0.016, 0.0042, 0.003), 0.002, ID.metal);
       if (top === 'mimetica' && z < 0) {
         for (const by of [0.49, 0.39, 0.29, 0.19, 0.09]) d = U(d, sph(x, y - by, z - jacketFront(by) + 0.002, 0.0085), 0.002, ID.button);
         if (y > 0.26 && y < 0.47 && X > 0.03 && X < 0.145) {
@@ -615,11 +753,12 @@ export function charParts(sp) {
         }
         if (y < 0.03) d = U(d, rbox(x, y + 0.019, z + 0.114, 0.03, 0.024, 0.006, 0.005), 0.003, ID.buckle);
       }
-      // tasca a marsupio della felpa
+      // tasca a marsupio della felpa (in quella XXL più grande e più giù)
       if (top === 'felpa' && z < -0.02 && y > 0.03 && y < 0.24) {
         const hw = 0.122 - 0.26 * (y - 0.055);
         d = U(d, max(max(X - hw, max(0.055 - y, y - 0.215)), shell(jb)), 0.002, ID.pocket);
       }
+      if (xxl && z < -0.02 && y > -0.01 && y < 0.23) d = U(d, max(max(X - pocketW(y), max(0.012 - y, y - 0.205)), shell(jb, 0.005)), 0.002, ID.pocket);
     } else if (top === 'giacca') {
       const jb = suit(x, y, z, P);
       const V = X - 0.22 * (y - 0.24), open = max(V, -(y - 0.24));
@@ -709,11 +848,11 @@ export function charParts(sp) {
       if (abs(pl) < 0.05) d = U(d, max(abs(pl) - (sp.bag === 'marsupio' ? 0.012 : 0.016), shell(surf)), 0, ID.strap);
     }
     if (sp.bag === 'borsello') {
-      const bx = x + 0.112, bz = z + 0.128, ca = cos(0.38), sa = sin(0.38);
+      const bx = x + 0.112, bz = z + 0.128 + BZ, ca = cos(0.38), sa = sin(0.38);
       const lx = bx * ca - bz * sa, lz = bx * sa + bz * ca;
       if (abs(lx) < 0.12 && abs(y - 0.18) < 0.1) d = U(d, rbox(lx, y - 0.18, lz, 0.078, 0.054, 0.029, 0.019), 0.004, ID.bag);
     }
-    if (sp.bag === 'marsupio' && z < 0 && y > 0.12 && y < 0.52) d = U(d, cap(x, y, (z + 0.145) / 0.62, 0.052, 0.418, 0, -0.088, 0.215, 0, 0.05, 0.053) * 0.62, 0.006, ID.bag);
+    if (sp.bag === 'marsupio' && z < 0 && y > 0.12 && y < 0.52) d = U(d, cap(x, y, (z + 0.145 + BZ) / 0.62, 0.052, 0.418, 0, -0.088, 0.215, 0, 0.05, 0.053) * 0.62, 0.006, ID.bag);
     // zaini: cubo da consegne o zaino da scuola, con le cinghie sulle spalle
     if (sp.back === 'cubo' && z > 0.05) d = U(d, rbox(x, y - 0.335, z - 0.29, 0.2, 0.2, 0.16, 0.035), 0.006, ID.pack);
     if (sp.back === 'zaino' && z > 0.04) {
@@ -738,7 +877,7 @@ export function charParts(sp) {
       // chi sta sopra decide il colore, con un bordo morbido (niente scalini tra i vertici)
       const P = pantsP(x, y, z), w = 0.0035;
       if (tutaLike) {
-        const B = bandD(x, y, z, P), J = jacket(x, y, z, P);
+        const B = xxl ? bandX(x, y, z) : bandD(x, y, z, P), J = xxl ? felpona(x, y, z, P) : jacket(x, y, z, P);
         const col = mix(pc, paintTorsoTop(x, y, z, nx, ny, nz, ID.collar), sstep(-w, w, P - B));
         return mix(col, paintTorsoTop(x, y, z, nx, ny, nz, ID.jacket), sstep(-w, w, min(P, B) - J));
       }
@@ -751,6 +890,14 @@ export function charParts(sp) {
   function paintTorsoTop(x, y, z, nx, ny, nz, id) {
     const X = abs(x);
     if (id === ID.neck) return C.skin;
+    if (xxl && (id === ID.jacket || id === ID.pocket || id === ID.hood || id === ID.collar || id === ID.cuff)) {
+      // felpona tie-dye: spirale sul petto e sulla schiena; elastico e polsini a costine un po' più scuri
+      let col = dyeTorso(x, y, z);
+      if (id === ID.collar || id === ID.cuff) col = mix(col, BLACK, 0.1 + 0.05 * (1 + sin(Math.atan2(z, x) * 80)));
+      if (id === ID.pocket) col = mix(col, mix(col, BLACK, 0.4), cov(abs(X - pocketW(y)) - 0.0035, 0.003) * sstep(0.06, 0.09, y));
+      if (id === ID.hood) col = mix(col, BLACK, 0.1);
+      return col;
+    }
     if (top === 'crop') {
       if (id === ID.jacket || id === ID.cuff) {
         // costine verticali tutto intorno; l'orlo in fondo un filo più scuro
@@ -820,7 +967,7 @@ export function charParts(sp) {
         const ridge = -0.823 * nx + 0.568 * ny;
         return mix(col, C.gold, cov(abs(ridge - 0.82) - 0.09, 0.05));
       }
-      const bx = x + 0.112, bz = z + 0.128, ca = cos(0.38), sa = sin(0.38);
+      const bx = x + 0.112, bz = z + 0.128 + BZ, ca = cos(0.38), sa = sin(0.38);
       const lx = bx * ca - bz * sa, lz = bx * sa + bz * ca, ly = y - 0.18;
       let col = C.bag;
       if (lz < -0.02) col = mix(col, C.metal, cov(max(abs(lx) - 0.022, abs(ly + 0.004) - 0.009), 0.0025));
@@ -876,12 +1023,27 @@ export function charParts(sp) {
     }
     T.id = ID.jacket;
     if (top === 'giacca') { const d = cap(x, y, z, 0, -0.01, 0, 0, -0.235, 0, 0.075, 0.066); return smin(d, sph(x + 0.012, y + 0.006, z, 0.074), 0.03); }
+    if (xxl) {
+      // manica larga della felpona: la cucitura della spalla cade sul braccio, la stoffa fa pieghe al gomito
+      let d = cap(x, y, z, 0, -0.01, 0, 0, -0.235, 0, 0.088, 0.08);
+      d = smin(d, sph(x + 0.02, y + 0.016, z, 0.085), 0.04);
+      return d + fold(y, -0.26, -0.1, 0.0036, 58) * (z < 0 ? 1 : 0.45) * (0.75 + 0.25 * sin(x * 50));
+    }
     let d = cap(x, y, z, 0, -0.01, 0, 0, -0.235, 0, 0.076, 0.065);
     d = smin(d, sph(x + 0.016, y + 0.012, z, 0.072), 0.035);
     return d + fold(y, -0.25, -0.15, 0.003, 70) * (z < 0 ? 1 : 0.35) * (0.75 + 0.25 * sin(x * 60));
   }
   function paintArm(x, y, z, nx, ny, nz, id, part) {
     if (id === ID.hand) return C.skin;
+    if (id === ID.chip) return mix(C.chip, lin('#b8732a'), 0.5 * Math.pow(max(0, sin(x * 900) * sin(z * 820 + 1)), 3) + 0.25 * sstep(0.0, 0.004, abs(ny) - 0.9));
+    if (id === ID.chips || id === ID.chipsSeam) return paintChips(x, y, z, nx, ny, nz, id);
+    if (xxl && (id === ID.jacket || id === ID.cuff)) {
+      // maniche in tie-dye: la spirale continua a righe oblique; polsini a costine un po' più scuri
+      const a = Math.atan2(z, x), n = C.dye.length;
+      const s2 = (part === 'U' ? 0 : 2.6) - y * 13 + (a / (2 * Math.PI)) * n + 0.3 * sin(y * 50 + a * 3);
+      const col = dyeCol(s2, 0.4 * Math.pow(max(0, sin(a * 7 + y * 40)), 16));
+      return id === ID.cuff ? mix(col, BLACK, 0.1 + 0.05 * (1 + sin(a * 36))) : col;
+    }
     if (id === ID.nail) return mix(C.nail, WHITE, 0.45 * Math.pow(max(0, nx * 0.7 + ny * 0.3), 6));
     if (id === ID.phone) {
       // cover rosa; sul retro (verso +z del telefono) le due fotocamere scure in alto
@@ -990,6 +1152,13 @@ export function charParts(sp) {
       return U(d, rcylY(x, y, z, 0.068, -0.165, -0.13, 0.01), 0.006, ID.cuff);
     }
     if (top === 'maglia') { T.id = ID.hand; return cap(x, y, z, 0, 0.012, 0, 0, -0.16, -0.004, 0.045, 0.036); }
+    if (xxl) {
+      // manica lunga e larga, arricciata sul polso; il polsino a costine copre mezza mano
+      let d = cap(x, y, z, 0, 0.005, 0, 0, -0.15, -0.004, 0.074, 0.07);
+      d = smax(d, -(y + 0.163), 0.02);
+      d += 0.0042 * sin(y * 95 + 1.5 * sin(Math.atan2(z, x) * 3)) * sstep(-0.04, -0.1, y);
+      return U(d, rcylY(x, y, z, 0.054, -0.205, -0.15, 0.013), 0.01, ID.cuff);
+    }
     let d = cap(x, y, z, 0, 0.005, 0, 0, -0.13, -0.004, 0.061, 0.066);
     d = smax(d, -(y + 0.15), 0.02);
     d += fold(y, -0.14, -0.03, 0.0026, 62) * (z < 0 ? 1 : 0.5) * (0.75 + 0.25 * sin(x * 55 + 1));
@@ -999,6 +1168,31 @@ export function charParts(sp) {
     T.id = top === 'pelliccia' ? ID.fur : ID.jacket;
     let d = U(sleeve(x, y, z, !!sp.watch, !!sp.bracelet), hand(x / HS, (y + 0.168) / HS, z / HS) * HS, 0.004, ID.hand);
     if (sp.nails) d = U(d, nails(x / HS, (y + 0.168) / HS, z / HS) * HS, 0.0015, ID.nail);
+    if (sp.chip && y < -0.24) d = U(d, chipD(x / HS, (y + 0.168) / HS, z / HS) * HS, 0.002, ID.chip);
+    return d;
+  }
+  // una patatina ondulata tenuta tra pollice e indice (coordinate della mano)
+  function chipD(x, y, z) {
+    const cx = x + 0.02, cy = y + 0.121, cz = z + 0.09;
+    const w = cy - 0.005 * sin(cx * 140 + 0.6) * sin(cz * 100 + 1.1) - 0.15 * cz;
+    return smax(abs(w) - 0.0032, sqrt(cx * cx + cz * cz) - 0.029, 0.002);
+  }
+  // avambraccio destro con la busta di patatine stretta per la saldatura di sopra; la busta è girata un po'
+  // verso dietro, così si vede anche dalla telecamera del gioco. chipsP: [spessore, altezza, larghezza]
+  const CH_A = 0.62, CHC = cos(CH_A), CHS = sin(CH_A);
+  const chipsP = (x, y, z) => { const ax = x + 0.01; return [ax * CHC - z * CHS, y + 0.455, ax * CHS + z * CHC]; };
+  function armFchips(x, y, z) {
+    T.id = ID.jacket;
+    let d = U(sleeve(x, y, z), fist(x / HS, (y + 0.168) / HS, z / HS) * HS, 0.004, ID.hand);
+    if (y < -0.27) {
+      const [u, v, w] = chipsP(x, y, z);
+      // busta gonfia come un cuscino, che si stringe sulle due saldature zigrinate
+      let pb = ell(u, v, w, 0.041, 0.132, 0.095);
+      pb = smax(pb, abs(v) - 0.117, 0.006);
+      pb = smax(pb, abs(w) - 0.08, 0.008);
+      d = U(d, pb, 0.004, ID.chips);
+      d = U(d, min(rbox(u, v - 0.135, w, 0.006, 0.021, 0.081, 0.004), rbox(u, v + 0.131, w, 0.006, 0.016, 0.081, 0.004)), 0.012, ID.chipsSeam);
+    }
     return d;
   }
   // avambraccio destro col telefono stretto in mano, col polso piegato all'indietro: quando alza il braccio
@@ -1062,6 +1256,29 @@ export function charParts(sp) {
     return d;
   }
 
+  // busta di patatine: gialla con le fasce rosse, l'ovale bianco con la "scritta" e le patatine disegnate;
+  // saldature argentate a zigrinatura e riflessi da busta di alluminio
+  function paintChips(x, y, z, nx, ny, nz, id) {
+    const [u, v, w] = chipsP(x, y, z), nu = nx * CHC - nz * CHS;
+    if (id === ID.chipsSeam) return mix(mix(C.chips, WHITE, 0.3), mix(C.chips, BLACK, 0.12), 0.5 + 0.5 * sin(w * 330));
+    let col = C.chips;
+    col = mix(col, C.chipsBand, cov(abs(v - 0.088) - 0.011, 0.002));
+    col = mix(col, C.chipsBand, cov(abs(v + 0.097 - 0.006 * sin(w * 45)) - 0.012, 0.002));
+    // ovale bianco bordato di rosso, con quattro lettere rosse (finte) dentro
+    const o = sqrt((w / 0.061) ** 2 + ((v - 0.03) / 0.037) ** 2);
+    col = mix(col, C.chipsBand, cov(o - 1.0, 0.05));
+    col = mix(col, C.chipsLogo, cov(o - 0.84, 0.05));
+    if (o < 0.84) for (const lw of [-0.034, -0.0115, 0.0115, 0.034]) col = mix(col, C.chipsBand, cov(rbox(w - lw, v - 0.03, 0, 0.0075, 0.0135, 1, 0.003), 0.0015));
+    // due patatine disegnate sotto il logo
+    for (const [cw, cv, r] of [[-0.026, -0.045, 0.024], [0.022, -0.052, 0.021]]) {
+      const q = sqrt((w - cw) ** 2 + (v - cv) ** 2) - r * (1 + 0.08 * sin(Math.atan2(v - cv, w - cw) * 6));
+      col = mix(col, mix(C.chip, lin('#b8732a'), 0.25), cov(q, 0.0025));
+      col = mix(col, lin('#b8732a'), cov(abs(q + 0.003) - 0.0012, 0.001) * 0.6);
+    }
+    // alluminio lucido: un riflesso sul lato gonfio
+    return mix(col, WHITE, 0.35 * Math.pow(max(0, abs(nu) * 0.7 + ny * 0.5), 10) + 0.1 * Math.pow(max(0, ny), 4));
+  }
+
   // ---------------- Gambe ----------------
   function thighBase(x, y, z) {
     // in alto la coscia è un po' più stretta di lato: i fianchi restano sotto la maglia
@@ -1083,9 +1300,15 @@ export function charParts(sp) {
     if ((legs === 'cargo' || legs === 'mimetica') && x > 0.03 && y < -0.04 && y > -0.28) d = U(d, max(max(abs(y + 0.16) - 0.07, abs(z - 0.006) - 0.052), shell(d, 0.005)), 0.002, ID.pocket);
     return d;
   }
-  const SSZ = { tn: 1.15, runner: 1.12, tela: 1.1, classica: 1.12, tacco: 1.0, anfibio: 1.1, zeppa: 1.1 }, GND = 0.43, SS = SSZ[shoeStyle] || 1.15;
+  const SSZ = { tn: 1.15, runner: 1.12, tela: 1.1, classica: 1.12, tacco: 1.0, anfibio: 1.1, zeppa: 1.1, ciabatta: 1.1 }, GND = 0.43, SS = SSZ[shoeStyle] || 1.15;
   function paintLeg(x, y, z, nx, ny, nz, id, part) {
     if (id === ID.cuff) return mix(C.pants, BLACK, 0.12 + 0.06 * (1 + sin(Math.atan2(z, x) * 40)));
+    if (id === ID.sock && sp.socks && part === 'shin' && y > -0.33) {
+      // calzino da tennis: due righe colorate sotto l'elastico della tuta, e le costine
+      let col = mix(C.sock, lin('#d9dce1'), 0.3 * (0.5 + 0.5 * sin(Math.atan2(z, x) * 44)));
+      col = mix(col, C.sockA, cov(abs(y + 0.259) - 0.0052, 0.0015));
+      return mix(col, C.sockB, cov(abs(y + 0.277) - 0.0052, 0.0015));
+    }
     if (id === ID.roll) return mix(C.pants, BLACK, 0.06);
     if (id === ID.ankle) return C.skin;
     if (id === ID.sockDark) return C.darkSock;
@@ -1104,6 +1327,7 @@ export function charParts(sp) {
     }
     if (id === ID.pants) {
       let col = C.pants;
+      if (legs === 'jogger') col = mix(col, mix(C.pants, WHITE, 0.2), 0.5 + 0.5 * sin(x * 700 + 2 * sin(y * 530)) * sin(z * 610 + 2 * sin(x * 480)));
       if (legs === 'completo' && nz < -0.75) col = mix(col, WHITE, 0.12 * cov(abs(x - 0.0) - 0.003, 0.0025));
       if (legs === 'cargo' && part === 'shin' && sp.band) col = mix(col, C.band, cov(abs(y + 0.115) - 0.013, 0.003));
       if (legs === 'collant') col = mix(col, WHITE, 0.08 * Math.pow(max(0, -nz), 6));
@@ -1219,8 +1443,31 @@ export function charParts(sp) {
     for (const [lz, ly] of [[-0.124, 0.1], [-0.102, 0.107], [-0.08, 0.111], [-0.058, 0.114]]) lc = min(lc, min(cap(x, u, z, -0.026, ly - 0.007, lz + 0.002, 0, ly, lz, 0.0056), cap(x, u, z, 0, ly, lz, 0.026, ly - 0.007, lz + 0.002, 0.0056)));
     return U(d, lc, 0, ID.lace);
   }
-  const SHOE = { tn: shoeTN, runner: shoeTN, tela: shoeTela, classica: shoeClassica, tacco: shoeTacco, anfibio: shoeBoot, zeppa: shoeZeppa };
+  // ciabatta col piede nel calzino: suola spessa e una fascia larga sul collo del piede
+  function shoeCiabatta(x, sy, z) {
+    const fp = min(seg2(x, z, 0, 0.036, 0, -0.12, 0.056, 0.066), seg2(x, z, 0, -0.12, 0, -0.185, 0.066, 0.054));
+    T.id = ID.outsole;
+    let d = extrude(fp + 0.002, sy, 0.0, 0.012, 0.004);
+    d = U(d, extrude(fp, sy, 0.008, 0.031 - 0.006 * (1 - sstep(-0.17, 0.0, z)), 0.007), 0.003, ID.midsole);
+    let ft = ell(x, sy - 0.047, z + 0.162, 0.046, 0.024, 0.062);
+    ft = smin(ft, ell(x, sy - 0.055, z + 0.07, 0.05, 0.034, 0.095), 0.03);
+    ft = smin(ft, ell(x, sy - 0.063, z - 0.012, 0.045, 0.046, 0.055), 0.03);
+    ft = smin(ft, cap(x, sy, z, 0, 0.06, 0.004, 0, 0.13, 0.008, 0.039, 0.038), 0.03);
+    ft = smax(ft, -(sy - 0.027), 0.006);
+    d = U(d, ft, 0.004, ID.sock);
+    const st = max(abs(ft - 0.0072) - 0.0078, abs(z + 0.088) - 0.047);
+    return U(d, max(st, 0.018 - sy), 0.003, ID.upper);
+  }
+  const SHOE = { tn: shoeTN, runner: shoeTN, tela: shoeTela, classica: shoeClassica, tacco: shoeTacco, anfibio: shoeBoot, zeppa: shoeZeppa, ciabatta: shoeCiabatta };
   function paintShoe(x, sy, z, nx, ny, nz, id) {
+    if (shoeStyle === 'ciabatta') {
+      if (id === ID.outsole) return C.sole;
+      if (id === ID.midsole) return mix(C.mid, mix(C.mid, WHITE, 0.2), cov(abs(sy - 0.021) - 0.0014, 0.0012) * (ny < 0.5 ? 1 : 0));
+      if (id === ID.sock) return mix(C.sock, lin('#c9ccd2'), 0.25 * Math.pow(max(0, -ny), 2) + 0.08 * (0.5 + 0.5 * sin(x * 300)));
+      // fascia nera col logo bianco: un'onda inventata che attraversa il collo del piede
+      const col = mix(C.upper, WHITE, 0.1 * Math.pow(max(0, ny), 6));
+      return mix(col, C.wave, cov(abs(z + 0.088 - 0.012 * sin(x * 55)) - 0.0072, 0.0025) * sstep(0.2, 0.45, ny));
+    }
     if (shoeStyle === 'tela') {
       if (id === ID.midsole) return mix(C.mid, C.sole, cov(abs(sy - 0.016) - 0.0026, 0.002));
       if (id === ID.toecap) return mix(C.mid, mix(C.mid, BLACK, 0.08), 0.5 + 0.5 * sin(x * 320));
@@ -1298,6 +1545,14 @@ export function charParts(sp) {
       d = U(d, rcylY(x, y, z, 0.05, -0.268, -0.216, 0.012), 0.006, ID.cuff);
       // calzino (con le zeppe il bordo della scarpa arriva sotto il polsino: niente calzino)
       if (shoeStyle !== 'zeppa') d = U(d, cap(x, y, z, 0, -0.24, 0.006, 0, -0.34, 0.011, 0.041, 0.043), 0.004, ID.sock);
+    } else if (legs === 'jogger') {
+      // pantalone della tuta largo, con l'elastico tirato su a metà polpaccio: sotto, il calzino bianco a righe
+      d = cap(x, y, z, 0, 0.0, 0.004, 0, -0.17, 0, 0.084, 0.08);
+      d += fold(y, -0.19, -0.02, 0.0034, 56) * (z < 0 ? 1 : 0.5) * (0.7 + 0.3 * sin(x * 45));
+      d = smin(d, sqrt((sqrt(x * x + z * z) - 0.066) ** 2 + (y + 0.176) ** 2) - 0.02, 0.02);
+      d = smax(d, -(y + 0.196), 0.012);
+      d = U(d, rcylY(x, y, z, 0.052, -0.245, -0.188, 0.013), 0.006, ID.cuff);
+      d = U(d, cap(x, y, z, 0, -0.22, 0.006, 0, -0.34, 0.011, 0.0425, 0.041), 0.004, ID.sock);
     } else if (legs === 'chino') {
       d = cap(x, y, z, 0, 0.0, 0.004, 0, -0.225, 0.002, 0.088, 0.08) + fold(y, -0.2, -0.05, 0.002, 50) * (z < 0 ? 1 : 0.4);
       d = smax(d, -(y + 0.232), 0.01);
@@ -1326,21 +1581,23 @@ export function charParts(sp) {
   }
 
   const bigBack = sp.back === 'cubo' ? 0.48 : sp.back ? 0.33 : 0.24;
-  const wide = coatLike ? 0.32 : 0.27;
+  const wide = coatLike ? 0.32 : xxl ? 0.3 : 0.27;
+  const sx = sp.cap && hoodUp ? 0.24 : hoodUp ? 0.21 : 0.19;
   const parts = [
-    ['head', head, paintHead, [-0.19, hs === 'lunghi' ? -0.16 : hs === 'codaLunga' ? -0.25 : -0.07, -0.27], [beret ? 0.25 : 0.19, 0.37, hs === 'codaLunga' ? 0.3 : 0.28], 0.0048],
+    ['head', head, paintHead, [-sx, hoodUp ? -0.16 : hs === 'lunghi' ? -0.16 : hs === 'codaLunga' ? -0.25 : -0.07, sp.cap && hoodUp ? -0.32 : -0.27], [beret ? 0.25 : sx, sp.cap && hoodUp ? 0.4 : 0.37, hs === 'codaLunga' ? 0.3 : 0.28], 0.0048],
     ['torso', torso, paintTorso, [-max(wide, 0.23), -0.46, -0.25], [max(wide, 0.23), 0.78, bigBack], 0.0068],
-    ['armU', armU, (x, y, z, a, b, c, id) => paintArm(x, y, z, a, b, c, id, 'U'), [-0.11, -0.32, -0.11], [0.11, 0.11, 0.11], 0.0062],
-    ['armF', armF, paintArm, [-0.11, -0.45, -0.12], [0.11, 0.08, 0.11], 0.0052],
-    ['shin', shin, (x, y, z, a, b, c, id) => paintLeg(x, y, z, a, b, c, id, 'shin'), [-0.085, -0.44, -0.28], [0.085, 0.09, 0.11], 0.0047],
+    ['armU', armU, (x, y, z, a, b, c, id) => paintArm(x, y, z, a, b, c, id, 'U'), xxl ? [-0.12, -0.32, -0.12] : [-0.11, -0.32, -0.11], xxl ? [0.12, 0.12, 0.12] : [0.11, 0.11, 0.11], 0.0062],
+    ['armF', armF, paintArm, [-0.11, -0.45, sp.chip ? -0.16 : -0.12], [0.11, 0.08, 0.11], 0.0052],
+    ['shin', shin, (x, y, z, a, b, c, id) => paintLeg(x, y, z, a, b, c, id, 'shin'), [legs === 'jogger' ? -0.1 : -0.085, -0.44, -0.28], [legs === 'jogger' ? 0.1 : 0.085, 0.09, 0.11], 0.0047],
   ];
+  if (sp.handR === 'patatine') parts.push(['armFR', armFchips, paintArm, [-0.11, -0.62, -0.13], [0.11, 0.08, 0.13], 0.0052]);
   if (sp.handR === 'cassa') parts.push(['armFR', armFspk, paintArm, [-0.1, -0.52, -0.16], [0.1, 0.08, 0.16], 0.0052]);
   if (sp.handR === 'valigetta') parts.push(['armFR', armFcase, paintArm, [-0.1, -0.64, -0.2], [0.1, 0.08, 0.2], 0.0052]);
   if (sp.handR === 'pugno') parts.push(['armFR', armFfist, paintArm, [-0.1, -0.45, -0.12], [0.1, 0.08, 0.12], 0.0052]);
   if (sp.handR === 'telefono') parts.push(['armFR', armFphone, paintArm, [-0.1, -0.5, -0.22], [0.1, 0.08, 0.12], 0.0052]);
   if (sp.handL === 'borsa') parts.push(['armFLsrc', armFbag, paintArm, [-0.11, -0.45, -0.12], [0.11, 0.08, 0.36], 0.0052]);
   // pesi della "pelle" del busto: le cosce seguono il loro osso, l'orlo dei vestiti sfuma verso le gambe
-  const [y0, y1, cc] = coatLike ? [0.1, -0.3, 0.09] : top === 'giacca' ? [0.06, -0.1, 0.05] : [0.04, -0.06, 0.05];
+  const [y0, y1, cc] = coatLike ? [0.1, -0.3, 0.09] : top === 'giacca' ? [0.06, -0.1, 0.05] : xxl ? [0.05, -0.14, 0.08] : [0.04, -0.06, 0.05];
   parts.skin = (x, y, z) => {
     const dr = thighBase(x - HX, y, z), dl = thighBase(-(x + HX), y, z), onLeg = min(dr, dl) < 0.005 && y < 0.0;
     const t = max(sstep(y0, y1, y), onLeg ? sstep(0.0, -0.06, y) : 0);

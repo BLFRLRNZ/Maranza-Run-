@@ -44,6 +44,7 @@ function pose(r, kind, t) {
   else if (kind === 'idle') CH.poseIdle(r, t);
   else CH.resetPose(r);
   if (r.spec.selfie && CH.poseSelfie && kind !== 'walkphone' && kind !== 'still') CH.poseSelfie(r, t, 1);
+  if (r.spec.chill && CH.poseChill && (kind === 'run' || kind === 'idle')) CH.poseChill(r, window.chillT !== undefined ? window.chillT : t, 1, kind);
   if (window.tune) { const [a, b, c, e] = window.tune; r.shR.rotation.set(a, b, c); r.elR.rotation.x = e; }
 }
 // più pose della stessa figura, una per riquadro: tunes = [[sx, sy, sz, gomito], ...]
@@ -76,8 +77,10 @@ const VIEWS = {
 window.shoot = async (id, views, kind = 'idle', t = 0.3) => {
   await toonLoad(id, 0, 0);
   if (rig) scene.remove(rig.root);
-  rig = makeToonRig({ toon: id, selfie: id === 'baddie' }, { ankles: true });
+  rig = makeToonRig({ toon: id, selfie: id === 'baddie', chill: String(id).split('~')[0] === 'fattone' }, { ankles: true });
   scene.add(rig.root);
+  // un personaggio vestito si costruisce solo quando c'è chi lo usa: si aspetta il dettaglio da vicino
+  for (let i = 0; i < 600 && !rig.levels[0]; i++) await new Promise((r) => setTimeout(r, 50));
   rig.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   await new Promise((r) => setTimeout(r, 50));
   pose(rig, kind, t);

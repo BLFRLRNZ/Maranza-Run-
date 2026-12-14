@@ -67,7 +67,13 @@ export function dripId(base, wear) {
 }
 // le parti da rifare per un personaggio vestito (le altre sono quelle del personaggio di base)
 export function dripParts(id) {
-  const out = new Set();
-  for (const it of String(id).split('~').slice(1)) { const x = BY.get(it); if (x) for (const p of x.parts) out.add(p); }
+  const [base, ...items] = String(id).split('~'), b = BASE.get(base), out = new Set();
+  for (const it of items) {
+    const x = BY.get(it);
+    if (!x) continue;
+    for (const p of x.parts) out.add(p);
+    // col cappuccio tirato su (il Fattone) il cappuccio è nella testa: se cambia la felpa, si rifà anche lei
+    if (b && b.hoodUp && x.set.top) out.add('head');
+  }
   return out;
 }

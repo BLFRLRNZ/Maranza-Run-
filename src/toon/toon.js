@@ -218,7 +218,8 @@ function eyeMat(iris) {
   return m;
 }
 const GLASS = new Map();
-function glasses(kind) {
+// noArms: niente stanghette (col cappuccio tirato su sono sotto la stoffa e bucherebbero i lati)
+function glasses(kind, noArms = false) {
   const g = new THREE.Group();
   let k = GLASS.get(kind);
   if (!k) {
@@ -244,6 +245,7 @@ function glasses(kind) {
     const ring = add(k.ring, k.frame, x, EYE.y, zf);
     if (sq) ring.scale.set(1.12, 0.84, 1);
     if (k.lens) { const l = add(k.disc, k.lens, x, EYE.y, zf - 0.001); l.rotation.y = Math.PI; if (sq) l.scale.set(1.12, 0.84, 1); }
+    if (noArms) continue;
     add(k.arm, k.frame, s * 0.148, EYE.y + 0.004, zf + 0.075).rotation.y = s * 0.12;
     add(k.hinge, k.frame, s * (Math.abs(x) + k.R + 0.006), EYE.y + 0.004, zf + 0.004);
   }
@@ -320,7 +322,7 @@ function addEyes(r, cs) {
     e.position.set(s * EYE.x, EYE.y, EYE.z); e.rotation.y = s * 0.12; e.receiveShadow = true;
     r.headS.add(e);
   }
-  if (cs.glasses) r.headS.add(glasses(cs.glasses));
+  if (cs.glasses) r.headS.add(glasses(cs.glasses, !!cs.hoodUp));
 }
 // aggiunge un livello di dettaglio a tutte le parti del personaggio
 function attach(r, G, level, cs) {

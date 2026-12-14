@@ -1,12 +1,14 @@
-import { poseReady, makeDirt, flyPigeon, Blend, nz } from './characters.js';
+import { poseReady, poseChill, makeDirt, flyPigeon, Blend, nz } from './characters.js';
 import { CLIP, playClip } from './mocap.js';
 import * as THREE from 'three';
 import { makeShoeDirt, legPoint, legW } from './toon/toon.js';
 import { ankleFit, ankleTouch, anklePitch, footLow, footYaw, legIK, topSurface, sideSlope, restFoot, soleOverlap, toePivot } from './feet.js';
 const HK = 0.79 / 0.92;   // i personaggi sono un po' più bassi della scala delle clip
 const mixRot = (o, x, y, z, w) => o.set(o.x + (x - o.x) * w, o.y + (y - o.y) * w, o.z + (z - o.z) * w);
-// telefono: la sinistra lo tiene davanti al petto, la destra scrive (se both), la testa è china sullo schermo
-function phoneHold(r, w, both) {
+// telefono: la sinistra lo tiene davanti al petto, la destra scrive (se both), la testa è china sullo schermo.
+// T: il tempo, per chi al posto del telefono ha le patatine (il Fattone le mangia mentre cammina)
+function phoneHold(r, w, both, T = 0) {
+  if (r.spec && r.spec.chips) { poseChill(r, T, 1, 'idle'); return; }
   if (r.spec && r.spec.phoneR) {
     // telefono nella destra (la Baddie): lo tiene davanti al petto, la sinistra con la borsetta aiuta a scrivere
     mixRot(r.shR.rotation, 0.6, 0.5, 0, w); r.elR.rotation.x += (0.75 - r.elR.rotation.x) * w;
@@ -166,7 +168,7 @@ export class Intro {
     const A = hr.anim, W = CLIP.walk;
     if (!this.active && t === 0) {
       // nel negozio mette via il telefono e guarda avanti, così si vede bene cosa indossa
-      hs = HERO0; A.go(hr, 'idle', 0.3); playClip(hr, 'idle', T); phoneHold(hr, 1 - ease(this.shopK), true);
+      hs = HERO0; A.go(hr, 'idle', 0.3); playClip(hr, 'idle', T); phoneHold(hr, 1 - ease(this.shopK), true, T);
       hr.head.rotation.x += 0.06 * ease(this.shopK);
     }
     else if (t < T_STOMP) {
@@ -174,12 +176,12 @@ export class Intro {
       hs = HERO0 + (STOMP_S - HERO0) * k;
       // la camminata segue la strada fatta (niente piedi che scivolano) e il destro appoggia sulla scarpa al pestone
       A.go(hr, 'walk', 0.4); playClip(hr, 'walk', (W.contact + (STOMP_S - HERO0) * (k - 1) / (W.stride * HK)) * W.dur);
-      phoneHold(hr, 1, false);
+      phoneHold(hr, 1, false, t + 2.0);
     } else {
       hs = STOMP_S + (t < T_C && this.active ? SHIFT * shiftW(t - T_STOMP) : 0);
       const lift = k01(T_STOMP + 0.5, T_STOMP + 1.0);
       if (t < T_C) {
-        A.go(hr, 'stomp', 0.08); playClip(hr, 'walk', W.contact * W.dur); phoneHold(hr, 1, false);
+        A.go(hr, 'stomp', 0.08); playClip(hr, 'walk', W.contact * W.dur); phoneHold(hr, 1, false, t + 2.0);
         // guarda giù (prima la testa, poi il busto); il piede sulla TN e poi su piano lo fa feet()
         const look = k01(T_STOMP + 0.12, T_STOMP + 0.5);
         hr.head.rotation.x -= 0.32 * look; hr.torso.rotation.x -= 0.1 * k01(T_STOMP + 0.2, T_STOMP + 0.6);

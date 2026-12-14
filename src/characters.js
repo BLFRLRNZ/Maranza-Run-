@@ -316,6 +316,36 @@ export function poseSelfie(r, t, w = 1) {
   r.head.rotation.y += (-0.16 + nz(t * 0.4 + 7) * 0.05) * w;
   r.head.rotation.z += 0.06 * w;
 }
+// il Fattone corre con calma olimpica: busto dritto, passo corto, braccia molli (la destra tiene giù la busta
+// di patatine), testa che ciondola piano; ogni tanto si porta una patatina alla bocca con la sinistra.
+// mode: 'run' (sopra la corsa registrata), 'air' e 'slide' (solo testa, busta e patatina), 'idle' (fermo)
+export const chillEat = (t) => { const c = (t + 2.2) % 4.8; return c < 0.32 ? sm(0, 1, c / 0.32) : c < 1.3 ? 1 : c < 1.7 ? 1 - sm(0, 1, (c - 1.3) / 0.4) : 0; };
+export function poseChill(r, t, w = 1, mode = 'run') {
+  if (w <= 0) return;
+  if (mode === 'run') {
+    // braccia basse e molli: oscillano la metà, i gomiti quasi dritti (la busta pende, non sventola)
+    const sL = (r.shL.rotation.x + 0.3) * 0.55, sR = (r.shR.rotation.x + 0.42) * 0.5;
+    r.shL.rotation.x += (sL - r.shL.rotation.x) * w; r.shR.rotation.x += (sR - r.shR.rotation.x) * w;
+    r.elL.rotation.x += (0.55 + 0.45 * Math.max(0, sL) - r.elL.rotation.x) * w;
+    r.elR.rotation.x += (0.28 + 0.35 * Math.max(0, sR) - r.elR.rotation.x) * w;
+    r.shL.rotation.z -= 0.06 * w; r.shR.rotation.z += 0.12 * w;
+    // passo corto e busto dritto
+    for (const k of ['hipL', 'hipR']) r[k].rotation.x *= 1 - 0.18 * w;
+    r.torso.rotation.x += 0.09 * w;
+  } else if (mode !== 'idle') {
+    r.elR.rotation.x += (Math.min(r.elR.rotation.x, 0.7) - r.elR.rotation.x) * w;
+  }
+  r.head.rotation.z += (0.1 + 0.06 * Math.sin(t * 1.3)) * w;
+  r.head.rotation.x += (-0.04 + 0.04 * Math.sin(t * 0.85 + 1)) * w;
+  // la patatina: gomito su e mano alla bocca, la testa le va incontro
+  const k = chillEat(t) * w;
+  if (k > 0) {
+    const o = r.shL.rotation;
+    o.set(o.x + (1.35 - o.x) * k, o.y + (-0.4 - o.y) * k, o.z + (0.4 - o.z) * k);
+    r.elL.rotation.x += (1.45 - r.elL.rotation.x) * k;
+    r.head.rotation.x += 0.05 * k; r.head.rotation.z -= 0.07 * k; r.head.rotation.y -= 0.08 * k;
+  }
+}
 export function poseFilm(r, t) {
   resetPose(r);
   r.shR.rotation.set(1.45, 0, 0.1); r.elR.rotation.x = 0.08;
@@ -435,6 +465,10 @@ export const HEROES = [
   // selfie: corre filmandosi col telefono nella destra (phoneR: il telefono è suo, scolpito nella mano destra)
   { id: 'baddie', name: 'La Baddie', price: 20000, desc: 'Ciglia finte, unghie lunghe e il telefono sempre in mano.',
     spec: { toon: 'baddie', hair: '#141011', top: '#f5f1ec', pants: '#1b1b1f', handbag: '#ff5fa2', shoes: '#fbfbfb', selfie: true, phoneR: true } },
+  // chill: corre con calma olimpica e ogni tanto mangia una patatina (poseChill); chips: la busta nella destra
+  // (il telefono della scenetta lo tiene solo nella sinistra). top: il riquadro del negozio fa vedere il tie-dye
+  { id: 'fattone', name: 'Il Fattone', price: 25000, desc: 'Felpa XXL, ciabatte coi calzini e patatine: corre, ma con calma.',
+    spec: { toon: 'fattone', hair: '#6b4a2e', top: 'conic-gradient(#ff5fa2, #ffb13d, #ffe14d, #5fd68f, #4fc8ee, #9b6bff, #ff5fa2)', pants: '#8f9198', handbag: '#ffcf33', chill: true, chips: true } },
 ];
 
 // gruppi limitati di varianti per non creare geometrie all'infinito
