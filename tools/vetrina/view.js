@@ -3,8 +3,9 @@
 import * as THREE from 'three';
 import { initPrims } from '../../src/geo.js';
 import { initTextures } from '../../src/textures.js';
-import { initMaterials, CURVE } from '../../src/materials.js';
-import { makeToonRig, toonLoad } from '../../src/toon/toon.js';
+import { initMaterials, CURVE, RIMMIX } from '../../src/materials.js';
+window.RIMMIX = RIMMIX;
+import { makeToonRig, toonLoad, releaseRig, SHADOW_LAYER } from '../../src/toon/toon.js';
 import * as CH from '../../src/characters.js';
 import { sampleClip, applyClip, CLIP } from '../../src/mocap.js';
 
@@ -32,6 +33,7 @@ const sun = new THREE.DirectionalLight(0xffecd0, 2.3);
 sun.position.set(-1.4, 4, -2.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -2, right: 2, top: 2.5, bottom: -0.5, near: 0.5, far: 10 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+sun.shadow.camera.layers.enable(SHADOW_LAYER);
 scene.add(hemi, sun);
 const ground = new THREE.Mesh(new THREE.CircleGeometry(3, 48), new THREE.MeshLambertMaterial({ color: 0xbdb5a8 }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
@@ -53,7 +55,7 @@ window.shootTunes = async (id, tunes, view = 'front', kind = 'run', t = 0.25) =>
   if (rig) scene.remove(rig.root);
   rig = makeToonRig({ toon: id, selfie: true }, { ankles: true });
   scene.add(rig.root);
-  rig.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  rig.root.traverse((o) => { if (o.isMesh) { o.castShadow = !o.userData.noCast; o.receiveShadow = !o.userData.shadowOnly; } });
   await new Promise((r) => setTimeout(r, 50));
   tunes.forEach((tu, i) => {
     window.tune = tu; pose(rig, kind, t); rig.root.updateMatrixWorld(true);
@@ -74,14 +76,16 @@ const VIEWS = {
   game: [0, 3.0, 4.9, 0, 0.9, -2, 52], face: [0, 1.66, -1.05, 0, 1.64, 0, 22], mouth: [0, 1.515, -0.72, 0, 1.515, 0, 14], mouth3: [-0.42, 1.52, -0.6, 0, 1.515, -0.1, 16], face3: [-0.75, 1.68, -0.8, 0, 1.64, 0, 22], hair: [1.05, 1.6, 0.25, 0, 1.55, 0.05, 30],
   handL: [-0.55, 0.8, -0.7, -0.3, 0.78, -0.05, 26], handR: [0.55, 1.3, -0.9, 0.25, 1.25, -0.2, 30], shoes: [0.65, 0.25, -0.85, 0.06, 0.1, 0, 24], torso: [0, 1.15, -1.5, 0, 1.1, 0, 26],
 };
-window.shoot = async (id, views, kind = 'idle', t = 0.3) => {
+// hi: col primo piano del protagonista (quello che si vede nel negozio e nella scenetta)
+window.shoot = async (id, views, kind = 'idle', t = 0.3, hi = false) => {
   await toonLoad(id, 0, 0);
-  if (rig) scene.remove(rig.root);
-  rig = makeToonRig({ toon: id, selfie: id === 'baddie', chill: String(id).split('~')[0] === 'fattone' }, { ankles: true });
+  if (rig) { scene.remove(rig.root); releaseRig(rig); }
+  rig = makeToonRig({ toon: id, selfie: id === 'baddie', chill: String(id).split('~')[0] === 'fattone' }, { ankles: true, closeUp: hi });
   scene.add(rig.root);
   // un personaggio vestito si costruisce solo quando c'è chi lo usa: si aspetta il dettaglio da vicino
-  for (let i = 0; i < 600 && !rig.levels[0]; i++) await new Promise((r) => setTimeout(r, 50));
-  rig.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  for (let i = 0; i < 900 && !(rig.levels[0] && rig.levels[1] && (!hi || rig.levels[2])); i++) await new Promise((r) => setTimeout(r, 50));
+  window.tris = 0; rig.root.traverse((o) => { if (o.isMesh && !o.userData.shadowOnly && o.parent && o.parent.isLOD && o.parent.levels[0].object === o) window.tris += o.geometry.index.count / 3; });
+  rig.root.traverse((o) => { if (o.isMesh) { o.castShadow = !o.userData.noCast; o.receiveShadow = !o.userData.shadowOnly; } });
   await new Promise((r) => setTimeout(r, 50));
   pose(rig, kind, t);
   rig.root.updateMatrixWorld(true);
@@ -95,4 +99,6 @@ window.shoot = async (id, views, kind = 'idle', t = 0.3) => {
   });
   return true;
 };
+// per le prove: il personaggio in vetrina e la funzione che lo ridisegna
+window.rigNow = () => rig;
 window.ready = true;

@@ -1,4 +1,4 @@
-import { T, U, S, smin, smax, sph, ell, cap, rbox, rcylY, torusY, seg2, extrude, sstep, lin, mix, abs, max, min, sin, cos, sqrt } from './sdf.js';
+import { T, U, S, smin, smax, sph, ell, cap, rbox, rcylY, torusY, seg2, extrude, sstep, clamp01, lin, mix, abs, max, min, sin, cos, sqrt } from './sdf.js';
 
 // Personaggi "scolpiti" con le funzioni di distanza (SDF): tutti condividono lo stesso corpo e cambiano
 // vestiti, faccia, capelli, scarpe e accessori. Il codice non usa three.js, così gira anche in un worker.
@@ -161,9 +161,24 @@ const ID = {
 };
 const EX = 0.052, EY = 0.105, EZ = -0.118, ER = 0.034;
 export const EYE = { x: EX, y: EY, z: EZ, r: ER };
-const cov = (d, w) => 1 - sstep(-w, w, d);
+// copertura di una forma dipinta: d = distanza dal suo bordo (negativa dentro), w = metà della sfumatura.
+// Quando la mesh taglia i colori (T.hard) i bordi stretti diventano netti, nel punto di mezzo, e si
+// annota quanto è lontano il bordo: serve a trovare anche le righe più sottili di una maglia.
+const cov = (d, w) => {
+  if (T.hard && w < 0.0055) { const ad = d < 0 ? -d : d; if (ad < T.near) T.near = ad; return d < 0 ? 1 : 0; }
+  return 1 - sstep(-w, w, d);
+};
+// come cov, per le sfumature strette scritte con sstep: 0 sotto a, 1 sopra b; span = quanto valgono in metri
+// a e b (per sapere quanto è lontano il bordo)
+const edge = (a, b, v, span = abs(b - a)) => {
+  if (T.hard) { const mid = (a + b) / 2, ad = abs(v - mid) * span / (abs(b - a) || 1); if (ad < T.near) T.near = ad; return (b > a ? v > mid : v < mid) ? 1 : 0; }
+  return sstep(a, b, v);
+};
 const fold = (v, a, b, amp, f) => { if (v < a || v > b) return 0; const t = (v - a) / (b - a); return amp * sin((v - a) * f) * sin(Math.PI * t); };
 const fur = (x, y, z) => sin(x * 83 + 1.7 * sin(y * 47)) * sin(y * 71 + 1.3 * sin(z * 53)) * sin(z * 89 + 1.1 * sin(x * 61));
+// rilievo della pelliccia: sbuffi larghi e bassi. Fitti e alti (com'erano) la mesh non li reggeva: venivano a
+// grumi, con i riflessi a puntini, e dove due pezzi si incontrano (gomito, spalla) si incastravano a dentini
+const puff = (x, y, z) => fur(x * 0.6, y * 0.6, z * 0.6);
 const BLACK = [0, 0, 0], WHITE = [1, 1, 1];
 
 // ricci: un ammasso di riccioli sparsi sulla calotta (distribuzione a spirale)
@@ -191,7 +206,7 @@ const FRINGE = [
 export function charParts(sp) {
   const C = {
     skin: lin(sp.skin), hair: lin(sp.hair), brow: lin(sp.brow || sp.hair), tuta: lin(sp.tuta), stripe: lin(sp.stripe || '#ffffff'), lip: lin('#4a1d16'), teeth: lin('#f6f2ea'),
-    gold: lin(sp.chain === 'argento' ? '#d6dbe2' : '#f2bf3c'), strap: lin('#151517'), bag: lin('#1a1a1d'), metal: lin('#cfd3d8'), sock: lin('#fafafa'),
+    gold: lin(sp.chain === 'argento' ? '#d6dbe2' : '#f2bf3c'), goldDark: lin(sp.chain === 'argento' ? '#9aa1ab' : '#c98f1e'), strap: lin('#151517'), bag: lin('#1a1a1d'), metal: lin('#cfd3d8'), sock: lin('#fafafa'),
     cap: lin(sp.cap ? sp.cap.color : '#000'), under: lin(sp.cap ? sp.cap.under : '#000'), logo: lin(sp.cap && sp.cap.logo ? sp.cap.logo : '#fff'),
     upper: lin(sp.shoe.upper), wave: lin(sp.shoe.wave), mid: lin(sp.shoe.mid), air: lin(sp.shoe.air), sole: lin(sp.shoe.sole), lace: lin(sp.shoe.lace),
     camo1: lin('#5d6b3a'), camo2: lin('#3a4426'), camo3: lin('#a89a6c'), cord: lin('#f0f0f0'),
@@ -252,7 +267,26 @@ export function charParts(sp) {
       }
     }
   }
+  // Bocche a linea (duro, sbruffone, sorriso, stanco): scolpite, così sottili, venivano a tacche; ora sulla
+  // pelle c'è solo un solco morbido e la riga è dipinta lungo questo percorso: [x, y, metà dello spessore]
+  const MOUTH = face === 'duro' ? [[-0.046, 0.021, 0.0014], [-0.028, 0.0155, 0.0022], [-0.01, 0.012, 0.0025], [0.011, 0.013, 0.0025], [0.032, 0.016, 0.0023], [0.052, 0.031, 0.0012]]
+    : face === 'sbruffone' ? [[-0.046, 0.017, 0.0014], [-0.028, 0.0135, 0.0022], [-0.01, 0.012, 0.0025], [0.011, 0.0145, 0.0025], [0.032, 0.02, 0.0023], [0.052, 0.039, 0.0012]]
+      : face === 'sorriso' ? [-0.043, -0.031, -0.016, 0, 0.016, 0.031, 0.043].map((mx) => [mx, 0.0105 + 8.4 * mx * mx, 0.0024 - 0.026 * abs(mx)])
+        : face === 'stanco' ? [[-0.025, 0.016, 0.0014], [-0.008, 0.0148, 0.0019], [0.009, 0.0138, 0.0019], [0.026, 0.013, 0.0014]] : null;
+  const mouthLine = (x, y) => { let m = 1; for (let i = 1; i < MOUTH.length; i++) m = min(m, seg2(x, y, MOUTH[i - 1][0], MOUTH[i - 1][1], MOUTH[i][0], MOUTH[i][1], MOUTH[i - 1][2], MOUTH[i][2])); return m; };
+  // solco morbido dove passa la bocca (m = distanza dal tubo che prima la scavava)
+  const dent = (d, m) => d + 0.003 * (1 - sstep(-0.003, 0.007, m));
   let lastSkin = 1, lastHair = 1;
+  // Con un cappellino in testa (quelli del Drip Store, su qualunque pettinatura) i capelli restano sotto:
+  // dentro la calotta del cappellino, qualche millimetro più in dentro, così non la bucano. Sotto la fascia
+  // restano in vista, schiacciati come sotto un cappello vero. Code e codini lunghi escono lo stesso da dietro.
+  const capFit = !!sp.cap && !(sp.cap.kind === 'basco') && !sp.hoodUp;
+  const underCap = (hm, x, y, z) => {
+    if (!capFit) return hm;
+    const zz = sp.cap.back ? -(z - 0.005) + 0.005 : z;
+    const c = smin(ell(x, y - 0.135, zz - 0.005, 0.156, 0.164, 0.167), ell(x, y - 0.19, zz + 0.03, 0.14, 0.12, 0.125), 0.03);
+    return smax(hm, c + 0.0065, 0.006);
+  };
   function head(x, y, z) {
     const X = abs(x);
     T.id = ID.skin;
@@ -287,14 +321,14 @@ export function charParts(sp) {
       const m1 = cap(x, y, z, -0.046, 0.021 - 0.004 * k, -0.117, -0.01, 0.012, -0.128, 0.0052, 0.006);
       const m2 = cap(x, y, z, -0.01, 0.012, -0.128, 0.032, 0.016 + 0.004 * k, -0.125, 0.006, 0.0058);
       const m3 = cap(x, y, z, 0.032, 0.016 + 0.004 * k, -0.125, 0.052, 0.031 + 0.008 * k, -0.113, 0.0058, 0.004);
-      d = S(d, min(m1, min(m2, m3)), 0.005, ID.mouth);
+      d = dent(d, min(m1, min(m2, m3)));
       d = U(d, ell(x - 0.006, y + 0.006, z + 0.122, 0.03, 0.01, 0.01), 0.01, ID.skin);
     } else if (face === 'ghigno') {
-      // sorriso aperto con i denti di sopra
+      // sorriso aperto con i denti di sopra (dipinti sul fondo della bocca, come la lingua: scolpiti, così
+      // sottili, venivano a tacche)
       let m = ell(x, y - 0.018, z + 0.128, 0.05, 0.028, 0.03);
       m = max(m, y - 0.026 - 4 * x * x);
       d = S(d, m, 0.006, ID.mouth);
-      d = U(d, ell(x, y - 0.019, z + 0.115, 0.038, 0.007, 0.012), 0, ID.teeth);
       d = U(d, ell(x, y + 0.01, z + 0.12, 0.034, 0.009, 0.01), 0.01, ID.skin);
     } else if (face === 'fattone') {
       // sorrisone beato a mezzaluna: sopra dritto coi denti, sotto tondo; gli angoli salgono verso le guance
@@ -309,16 +343,21 @@ export function charParts(sp) {
       const p = [[-0.043, 0.026, -0.118], [-0.016, 0.011, -0.128], [0.016, 0.011, -0.128], [0.043, 0.026, -0.118]];
       let m = 1;
       for (let i = 1; i < p.length; i++) m = min(m, cap(x, y, z, p[i - 1][0], p[i - 1][1], p[i - 1][2], p[i][0], p[i][1], p[i][2], 0.0046, 0.0046));
-      d = S(d, m, 0.004, ID.mouth);
+      d = dent(d, m);
       d = U(d, ell(x, y + 0.003, z + 0.123, 0.026, 0.008, 0.009), 0.01, ID.skin);
     } else if (face === 'stanco') {
-      d = S(d, cap(x, y, z, -0.025, 0.016, -0.127, 0.026, 0.013, -0.127, 0.0042, 0.0042), 0.004, ID.mouth);
+      d = dent(d, cap(x, y, z, -0.025, 0.016, -0.127, 0.026, 0.013, -0.127, 0.0042, 0.0042));
       d = U(d, ell(x, y + 0.002, z + 0.123, 0.022, 0.007, 0.008), 0.01, ID.skin);
     } else if (face === 'rossetto') {
       // labbra col rossetto, sorriso chiuso
-      d = U(d, ell(x, y - 0.022, z + 0.128, 0.03, 0.0085, 0.011), 0.006, ID.lips);
-      d = U(d, ell(x, y - 0.007, z + 0.127, 0.027, 0.0105, 0.012), 0.006, ID.lips);
-      d = S(d, cap(x, y, z, -0.031, 0.017, -0.131, 0.031, 0.017, -0.131, 0.0028, 0.0028), 0.002, ID.mouth);
+      // (abbastanza avanti da uscire dal raccordo del naso, se no il labbro di sopra resta sotto la pelle;
+      // la riga della bocca chiusa è dipinta: scavata, così sottile, veniva a tacche)
+      let up = ell(x, y - 0.0238, z + 0.1338, 0.0305, 0.0082, 0.0112);
+      up = smin(up, ell(abs(x) - 0.0092, y - 0.0282, z + 0.1345, 0.0115, 0.0052, 0.008), 0.005);
+      // tra le due labbra, un filo più indietro, il rosso scuro della bocca chiusa (se no ai lati si vede la pelle)
+      d = U(d, ell(x, y - 0.0166, z + 0.1308, 0.0292, 0.006, 0.0095), 0.003, ID.mouth);
+      d = U(d, up, 0.005, ID.lips);
+      d = U(d, ell(x, y - 0.0082, z + 0.1326, 0.0278, 0.0102, 0.012), 0.005, ID.lips);
     } else if (face === 'baddie') {
       // labbra piene col contorno (l'arco di Cupido sopra), chiuse in un mezzo sorriso sicuro di sé
       // (abbastanza avanti da uscire dal raccordo del naso, se no il labbro di sopra resta sotto la pelle)
@@ -338,23 +377,27 @@ export function charParts(sp) {
       let hm = ell(x, y - 0.172, z - 0.005, 0.144, 0.132, 0.158);
       for (const [cx, cy, cz, r] of CURLS) { const dd = sph(x - cx, y - cy, z - cz, r); if (dd < 0.05) hm = smin(hm, dd, 0.008); }
       hm = smax(hm, -(y - 0.118 + 0.02 * sstep(0.05, 0.15, z) - 0.085 * sstep(-0.03, -0.12, z)), 0.02);
+      hm = underCap(hm, x, y, z);
       lastHair = hm; d = U(d, hm, 0.006, ID.hairTop);
     } else if (hs === 'ciuffo' && y > 0.01) {
       let hm = ell(x, y - 0.155, z, 0.153, 0.162, 0.166);
       hm = smax(hm, -(y - (0.075 + 0.13 * sstep(-0.02, -0.12, z) - 0.06 * sstep(0.03, 0.14, z))), 0.025);
       for (const [cx, cy, cz, r] of TUFTS) hm = smin(hm, sph(x - cx, y - cy, z - cz, r), 0.03);
       hm += 0.003 * sin(Math.atan2(x, z) * 14 + y * 20);
+      hm = underCap(hm, x, y, z);
       lastHair = hm; d = U(d, hm, 0.008, ID.hairTop);
     } else if (hs === 'gel' && y > 0.01) {
       let hm = ell(x, y - 0.15, z - 0.008, 0.149, 0.158, 0.163);
       hm = smin(hm, ell(x, y - 0.262, z + 0.075, 0.105, 0.048, 0.065), 0.04);
       hm = smax(hm, -(y - (0.1 + 0.115 * sstep(-0.02, -0.12, z) - 0.07 * sstep(0.03, 0.14, z))), 0.02);
       if (y > 0.16) hm += 0.0022 * sin(x * 150);
+      hm = underCap(hm, x, y, z);
       lastHair = hm; d = U(d, hm, 0.006, ID.hairTop);
     } else if ((hs === 'coda' || hs === 'codini' || hs === 'lunghi') && y > (hs === 'lunghi' ? -0.13 : -0.02)) {
       // calotta con la riga in mezzo; poi coda alta, due codini o capelli lunghi fino alle spalle
       let hm = ell(x, y - 0.155, z - 0.008, 0.149, 0.158, 0.162);
       hm = smax(hm, -(y - (0.085 + 0.148 * sstep(-0.02, -0.12, z) - 0.03 * sstep(0.03, 0.14, z))), 0.025);
+      hm = underCap(hm, x, y, z);
       if (hs === 'coda') {
         hm = smin(hm, cap(x, y, z, 0, 0.265, 0.115, 0, 0.215, 0.2, 0.048, 0.05), 0.03);
         hm = smin(hm, cap(x, y, z, 0, 0.215, 0.2, 0.004, 0.09, 0.225, 0.05, 0.036), 0.03);
@@ -363,6 +406,7 @@ export function charParts(sp) {
         d = U(d, torusY(x, (y - 0.258) * 0.51 - (z - 0.13) * 0.86, (z - 0.13) * 0.51 + (y - 0.258) * 0.86, 0.05, 0.014), 0.004, ID.scrunchie);
       } else if (hs === 'codini') {
         for (const s2 of [-1, 1]) hm = smin(hm, sph(x - s2 * 0.094, y - 0.292, z - 0.022, 0.068), 0.03);
+        hm = underCap(hm, x, y, z);
         lastHair = hm; d = U(d, hm, 0.008, ID.hairTop);
       } else {
         // dietro e ai lati scendono fino alle spalle; davanti la faccia resta libera
@@ -375,6 +419,7 @@ export function charParts(sp) {
       // tirati indietro col gel (niente riga), coda altissima che scende lunga dietro la schiena
       let hm = ell(x, y - 0.152, z - 0.006, 0.1475, 0.1565, 0.1595);
       hm = smax(hm, -(y - (0.088 + 0.152 * sstep(-0.02, -0.12, z) - 0.034 * sstep(0.03, 0.14, z))), 0.022);
+      hm = underCap(hm, x, y, z);
       for (let i = 1; i < PONY.length; i++) { const a = PONY[i - 1], b = PONY[i]; hm = smin(hm, cap(x, y, z, a[0], a[1], a[2], b[0], b[1], b[2], a[3], b[3]), i === 1 ? 0.03 : 0.012); }
       lastHair = hm + 0.0014 * sin(x * 230 + 3 * sin(y * 24)); d = U(d, lastHair, 0.006, ID.hairTop);
       { const cy = y - 0.293, cz = z - 0.112; d = U(d, torusY(x, cy * 0.30 + cz * 0.954, -cy * 0.954 + cz * 0.30, 0.039, 0.0105), 0.003, ID.scrunchie); }
@@ -391,6 +436,7 @@ export function charParts(sp) {
       hm = smax(hm, -(y - (0.085 + 0.125 * sstep(-0.02, -0.12, z) - 0.03 * sstep(0.03, 0.14, z))), 0.025);
       hm = smin(hm, sph(x, y - 0.278, z - 0.112, 0.074), 0.03);
       hm += 0.0026 * sin(Math.atan2(x, z - 0.01) * 22);
+      hm = underCap(hm, x, y, z);
       lastHair = hm; d = U(d, hm, 0.008, ID.hairTop);
     }
     // basco del soldato: fascia intorno alla testa e cupola morbida tirata sul lato destro, fregio a sinistra
@@ -449,7 +495,8 @@ export function charParts(sp) {
   }
   function paintHead(x, y, z, nx, ny, nz, id) {
     if ((id === ID.hairTop || id === ID.skin) && lastHair < 0.02 && abs(lastSkin - lastHair) < 0.006) {
-      const k = sstep(-0.0045, 0.0045, lastSkin - lastHair);
+      // attaccatura dei capelli: sfumata da lontano, netta quando la mesh taglia i colori
+      const k = edge(-0.0045, 0.0045, lastSkin - lastHair, 0.0045);
       return mix(paintHeadId(x, y, z, nx, ny, nz, ID.skin), paintHeadId(x, y, z, nx, ny, nz, ID.hairTop), k);
     }
     return paintHeadId(x, y, z, nx, ny, nz, id);
@@ -506,6 +553,17 @@ export function charParts(sp) {
       let col = mix(lin('#3a1412'), lin('#b8505a'), sstep(bt + 0.011, bt + 0.004, y));
       return mix(col, mix(C.teeth, lin('#d8d0c4'), sstep(tp - 0.004, tp - 0.009, y)), sstep(tp - 0.0105, tp - 0.0085, y));
     }
+    if (id === ID.mouth && face === 'ghigno') {
+      // denti di sopra: una fascia chiara sotto il labbro, che segue la piega del sorriso; sotto, la lingua
+      const tp = 0.026 + 4 * x * x;
+      const col = mix(C.lip, lin('#a8454e'), sstep(0.004, -0.004, y) * 0.8);
+      return mix(col, mix(C.teeth, lin('#d8d0c4'), sstep(tp - 0.004, tp - 0.011, y)), cov(max(tp - 0.0125 - y, abs(x) - 0.041), 0.0015));
+    }
+    if (id === ID.mouth && face === 'parla') {
+      // bocca che parla: un accenno di denti in alto e la lingua in fondo
+      const col = mix(C.lip, lin('#a8454e'), sstep(0.012, 0.004, y) * 0.8);
+      return mix(col, C.teeth, cov(max(0.0225 - y, abs(x + 0.006) - 0.017), 0.0015));
+    }
     if (id === ID.mouth) return face === 'rossetto' ? mix(C.lipstick, BLACK, 0.5) : face === 'baddie' ? lin('#3b1715') : C.lip;
     if (id === ID.lips && face === 'baddie') {
       // nude rosato col contorno più scuro, e il lucidalabbra che brilla sul labbro di sotto
@@ -517,6 +575,12 @@ export function charParts(sp) {
       col = mix(col, lin('#3b1715'), cov(abs(y - (0.0172 + 0.05 * x + 0.9 * x * x)) - 0.0012, 0.0011) * (1 - sstep(0.03, 0.036, abs(x))));
       // lucidalabbra: un punto di luce sul davanti del labbro di sotto (non sul bordo, se no sembrano denti)
       if (!upper) col = mix(col, mix(C.lipNude, WHITE, 0.5), 0.55 * Math.pow(max(0, -nz * 0.92 + ny * 0.25), 14) * (1 - sstep(0.008, 0.02, abs(x))) * sstep(0.013, 0.007, y) * sstep(-0.006, 0.0, y));
+      return col;
+    }
+    if (id === ID.lips && face === 'rossetto') {
+      // rossetto, la riga della bocca chiusa (un filo all'insù) e un riflesso sul labbro di sotto
+      let col = mix(C.lipstick, mix(C.lipstick, BLACK, 0.55), cov(abs(y - (0.0166 + 1.5 * x * x)) - 0.0011, 0.001) * (1 - sstep(0.026, 0.031, abs(x))));
+      if (y < 0.012) col = mix(col, mix(C.lipstick, WHITE, 0.45), 0.5 * Math.pow(max(0, -nz * 0.92 + ny * 0.25), 14) * (1 - sstep(0.006, 0.018, abs(x))));
       return col;
     }
     if (id === ID.lips) return face === 'fattone' ? lin('#c0545e') : C.lipstick;
@@ -542,13 +606,15 @@ export function charParts(sp) {
     }
     if (id === ID.skin) {
       let col = C.skin;
+      if (MOUTH && z < -0.09 && y > -0.01 && y < 0.06) { const k = cov(mouthLine(x, y), 0.0016); if (k > 0) return mix(col, C.lip, k); }
       // sfumatura rasata ai lati e dietro (e sotto la chiusura del cappellino)
       const fadeK = hs === 'fade' ? (beret ? 0.7 : 0.85) : hs === 'ricci' ? 0.78 : hs === 'chignon' || hs === 'coda' || hs === 'codini' || hs === 'lunghi' || hs === 'cappuccio' ? 0 : 0.45;
       if (fadeK > 0) {
         const hy = (hs === 'fade' ? 0.055 : 0.035) - 0.08 * sstep(-0.05, 0.12, z);
         let t = sstep(hy, hy + 0.1, y) * sstep(-0.088, -0.062, z);
         if (back && y > 0.186 && abs(x) < 0.062 && z < -0.08) t = max(t, 0.9 / fadeK);
-        if (abs(x) > 0.13 && y < 0.13 && y > 0.04 && z > -0.03 && z < 0.06) t *= 0.3;
+        // intorno all'orecchio la rasatura è più chiara (sfumata: un riquadro netto si vedrebbe)
+        t *= 1 - 0.7 * sstep(0.122, 0.138, abs(x)) * sstep(0.025, 0.05, y) * sstep(0.145, 0.12, y) * sstep(-0.045, -0.02, z) * sstep(0.075, 0.05, z);
         col = mix(col, C.hair, Math.min(1, t * fadeK));
       }
       if (hs === 'ricci' && x < -0.1) col = mix(col, C.skin, cov(abs(y - (0.122 + 0.3 * (z - 0.01))) - 0.003, 0.002) * sstep(-0.04, -0.02, z) * (1 - sstep(0.06, 0.08, z)));
@@ -584,12 +650,15 @@ export function charParts(sp) {
   }
 
   // ---------------- Busto ----------------
+  // righe della tuta sul fianco di maniche e gambe: f = angolo intorno all'arto (0 = verso fuori), R = il suo
+  // raggio (le distanze passate a cov sono in metri: così, da vicino, i bordi delle righe vengono netti)
   const stripeCov = (f, R) => {
     if (!sp.stripes) return 0;
-    if (sp.stripes === 'una') return cov(abs(f) - 0.012 / R, 0.004 / R);
-    const w = 0.004 / R, a = max(0.045 - f, f - 0.185), b = max(-0.185 - f, f + 0.045);
-    return max(cov(a, w), cov(b, w));
+    if (sp.stripes === 'una') return cov(abs(f) * R - 0.012, 0.004);
+    return max(cov(max(0.045 - f, f - 0.185) * R, 0.004), cov(max(-0.185 - f, f + 0.045) * R, 0.004));
   };
+  // le stesse righe sui fianchi del busto: lì si misurano lungo il fianco (az = distanza dalla linea di mezzo)
+  const stripeSide = (az) => (!sp.stripes ? 0 : sp.stripes === 'una' ? cov(az - 0.0066, 0.0022) : cov(max(0.0042 - az, az - 0.017), 0.0022));
   function jacket(x, y, z, P) {
     const X = abs(x);
     let b = cap(x, y, z / 0.7, 0, 0.03, 0, 0, 0.39, 0.014, 0.184, 0.2) * 0.7;
@@ -628,15 +697,18 @@ export function charParts(sp) {
   function dyeCol(s, g) {
     const n = C.dye.length, f = ((s % n) + n) % n, i = Math.floor(f), t = f - i;
     const col = mix(C.dye[i], C.dye[(i + 1) % n], sstep(0.6, 1.0, t));
+    T.soft = true;
     return mix(col, mix(col, WHITE, 0.6), g);
   }
   function spiral(u, v, k = 1) {
     const r = sqrt(u * u + v * v), th = Math.atan2(v, u), n = C.dye.length;
     const s = (th / (2 * Math.PI)) * n + r * 11 * k + 0.3 * sin(r * 55 * k + th * 4) + 0.1 * sin(u * 130 + v * 85);
-    const g = 0.45 * Math.pow(max(0, sin(th * 11 + r * 26 + 0.9 * sin(r * 70))), 16) * sstep(0.02, 0.07, r);
+    // (striature larghe e leggere: sottili come un capello, la mesh le spezzava in trattini)
+    const g = 0.3 * Math.pow(max(0, sin(th * 11 + r * 26 + 0.9 * sin(r * 70))), 5) * sstep(0.02, 0.07, r);
     return dyeCol(s, g);
   }
   const dyeTorso = (x, y, z) => (z < 0 ? spiral(x, y - 0.27) : spiral(-x, y - 0.3));
+  const SUIT_IN = 0.008; // quanto è incavata la scollatura della giacca
   function suit(x, y, z, P) {
     const X = abs(x);
     let b = cap(x, y, z / 0.68, 0, -0.05, 0, 0, 0.39, 0.014, 0.176, 0.2) * 0.68;
@@ -645,13 +717,20 @@ export function charParts(sp) {
     b = smax(b, -(y + 0.115), 0.015);
     return smin(b, ell(X - 0.165, y - 0.468, z, 0.088, 0.055, 0.095), 0.05);
   }
-  function coat(x, y, z) {
+  function coatB(x, y, z) {
     const X = abs(x);
     let b = cap(x, y, z / 0.78, 0, -0.28, 0, 0, 0.4, 0.012, 0.245, 0.205) * 0.78;
     b = smax(b, -(y + 0.335), 0.03);
-    b = smin(b, ell(X - 0.16, y - 0.46, z, 0.1, 0.075, 0.1), 0.06);
-    return top === 'pelliccia' ? b + 0.005 * fur(x, y, z) : b + fold(y, -0.3, 0.1, 0.0025, 30) * (0.6 + 0.4 * sin(Math.atan2(x, z) * 7));
+    return smin(b, ell(X - 0.16, y - 0.46, z, 0.1, 0.075, 0.1), 0.06);
   }
+  // (il pelo si spiana verso le spalle, dove si incontra con le maniche)
+  const coat = (x, y, z) => coatB(x, y, z) + (top === 'pelliccia' ? 0.0038 * puff(x, y, z) * sstep(0.05, 0.11, Math.hypot(abs(x) - 0.2, y - 0.45)) : fold(y, -0.3, 0.1, 0.0025, 30) * (0.6 + 0.4 * sin(Math.atan2(x, z) * 7)));
+  // colore della pelliccia: chiazze morbide e striature lunghe, nel verso del pelo
+  const furCol = (x, y, z) => {
+    const f = fur(x * 1.7, y * 0.8, z * 1.7), g = fur(x * 0.7 + 3, y * 0.7, z * 0.7 + 1);
+    T.soft = true;
+    return mix(mix(C.tuta, BLACK, 0.3), mix(C.tuta, [1, 0.92, 0.8], 0.28), clamp01(0.5 + 0.42 * f + 0.22 * g));
+  };
   // corpo (pelle) della Baddie: torace, vita stretta, spalle tonde e un accenno di seno
   function bodyF(x, y, z) {
     const X = abs(x);
@@ -684,10 +763,12 @@ export function charParts(sp) {
     for (const s2 of [-1, 1]) c = max(c, cov(sqrt((u - s2 * 0.018) ** 2 + (v - 0.014) ** 2) - 0.008, 0.0025));
     return max(c, cov(abs(r - 0.028) - 0.005, 0.0025) * sstep(0.0, -0.01, v));
   }
+  // i colletti stringono il collo (raggio 0,052): una fessura di pochi millimetri veniva seghettata
+  const NECK_IN = 0.0495;
   function collar(x, y, z) {
     let c = cap(x, y, z, 0, 0.5, 0.0, 0, 0.66, 0.012, 0.078, 0.071);
     c = smax(c, y - 0.635, 0.012);
-    return smax(c, -cap(x, y, z, 0, 0.45, 0.012, 0, 0.8, 0.014, 0.057), 0.006);
+    return smax(c, -cap(x, y, z, 0, 0.45, 0.012, 0, 0.8, 0.014, NECK_IN), 0.006);
   }
   // cappuccio abbassato: bordo morbido intorno al collo e il "sacco" appoggiato sulla schiena
   const HC = cos(-0.42), HSN = sin(-0.42);
@@ -697,23 +778,165 @@ export function charParts(sp) {
     let h = sqrt(q * q + ly * ly) - 0.03;
     return smin(h, ell(x, y - 0.52, z - 0.135, 0.135, 0.105, 0.05), 0.04);
   }
+  // collo di pelo della pelliccia (senza gli sbuffi): un rotolo sulle spalle, aperto davanti
+  function furCollar(x, y, z) {
+    const dy = y - 0.555, dz = z - 0.02, ly = dy * HC + dz * HSN, lz = -dy * HSN + dz * HC, q = sqrt(x * x / 1.3 + lz * lz) - 0.125;
+    return smax(sqrt(q * q + ly * ly) - 0.052, -(z + 0.06), 0.04);
+  }
   const shell = (s, t = 0.0045) => abs(s - t) - t;
-  const PEARLS = [];
-  for (let i = -4; i <= 4; i++) { const x = i * 0.0205, y = 0.5 + 15 * x * x; PEARLS.push([x, y, 0.012 - sqrt(max(0, 0.082 * 0.082 - x * x)) - 0.004]); }
+  // fascia piatta appoggiata sul corpo (tracolle, cinghie): u = distanza dal bordo della fascia (negativa dentro),
+  // s = distanza dalla superficie. Il rilievo sale in pendenza dal bordo: uno scalino dritto, alto meno di una
+  // maglia della mesh, veniva seghettato; il bordo netto lo dà il colore
+  const band = (u, s, h) => s - h * sstep(0, -0.009, u);
   // forma dei pantaloni (bacino + cosce, nella stessa mesh del busto): i capi di sopra ci si appoggiano sopra
-  const HX = 0.095;
+  const HX = 0.095, LEGGAP = 0.003;
   function pantsP(x, y, z) {
     const bx = rbox(x, y + 0.02, z, 0.16, 0.065, 0.1, 0.055);
     if (y > 0.16) return bx;
-    return smin(bx, min(thighBase(x - HX, y, z), thighBase(-(x + HX), y, z)), 0.03);
+    // le due cosce non si toccano mai: tra le ginocchia resta una fessura di qualche millimetro. Dove le pieghe
+    // della stoffa le facevano toccare, la mesh le saldava e, a gambe aperte, tra le ginocchia si tendeva una barra
+    return smin(bx, min(smax(thighBase(x - HX, y, z), LEGGAP - x, 0.004), smax(thighBase(-(x + HX), y, z), LEGGAP + x, 0.004)), 0.03);
   }
   // elastico in fondo alla maglia: segue fianchi e cosce, sempre un po' fuori
   const bandD = (x, y, z, P) => smax(P - 0.01, abs(y + 0.019) - 0.031, 0.008);
+  // ---------------- Catenina ----------------
+  // Il filo della catena è una linea appoggiata sul busto: davanti scende a "U" sul petto, ai lati sale verso il
+  // collo e gli gira dietro (o si infila sotto il cappuccio, la sciarpa, il collo di pelo). Si traccia una volta
+  // sola, camminando sull'incrocio tra la superficie d'appoggio (sup, sollevata di lift) e il "foglio" che fissa
+  // l'altezza (Y); poi la catena è un tubo tondo intorno a quella linea. Prima era una fascia definita solo da
+  // x e y: sulle spalle, dove la stoffa è in piano, si allargava in due "ali" e ai lati del collo finiva nel vuoto.
+  const neckF = (x, y, z) => cap(x, y, z, 0, 0.53, 0.012, 0, 0.77, 0.02, 0.052, 0.05);
+  let CHAIN, CAMSTRAP, PEARL;
+  // kind: 0 catenina, 1 cinghia della macchina fotografica, 2 giro di perle
+  function neckPath(kind) {
+    const camera = kind === 1, pearls = kind === 2;
+    const big = sp.bag === 'marsupio' ? 1.25 : 1, rad = pearls ? 0.0118 : camera ? 0.0075 : 0.0078 * big, lift = pearls ? 0.0085 : camera ? 0.0028 : 0.0034 * big;
+    // dove appoggia (sup), cosa la copre (cover), fondo della "U" (yF), quanto è stretta (k), altezza dietro il collo
+    // (yR) e a che distanza dal centro arriva al collo (xn)
+    let sup, cover = null, yF = 0.47, k = 17, yR = 0.6, yStop = 9, xn = 0.08;
+    const body = (x, y, z) => { const P = pantsP(x, y, z); return xxl ? felpona(x, y, z, P) : jacket(x, y, z, P); };
+    if (tutaLike) {
+      if (hoodUp) { sup = (x, y, z) => smin(body(x, y, z), hoodNeck(x, y, z), 0.02); yR = 0.7; yStop = 0.614; }
+      else if (sp.collar === 'alto') { sup = (x, y, z) => smin(body(x, y, z), collar(x, y, z), 0.02); yF = 0.488; yR = 0.589; xn = 0.082; }
+      else if (sp.collar === 'camicia') { sup = (x, y, z) => smin(body(x, y, z), rcylY(x, y, z, 0.07, 0.575, 0.645, 0.009), 0.005); k = 22; yR = 0.602; xn = 0.076; }
+      else if (top === 'maglia') { sup = (x, y, z) => min(smin(body(x, y, z), torusY(x, y - 0.578 - 0.06 * z, z - 0.012, 0.064, 0.0115), 0.01), neckF(x, y, z)); k = 34; yR = 0.603; xn = 0.06; }
+      else { sup = (x, y, z) => min(body(x, y, z), neckF(x, y, z)); cover = hood; }
+    } else if (top === 'giacca') {
+      sup = (x, y, z) => smin(suit(x, y, z, pantsP(x, y, z)), rcylY(x, y, z, 0.064, 0.582, 0.655, 0.008), 0.004); k = 27; yR = 0.606; xn = 0.069;
+    } else if (top === 'cappotto') {
+      sup = (x, y, z) => min(coat(x, y, z), neckF(x, y, z));
+      cover = (x, y, z) => { const dy = y - 0.565, dz = z - 0.015, ly = dy * HC + dz * HSN, lz = -dy * HSN + dz * HC, q = sqrt(x * x / 1.2 + lz * lz) - 0.088; return sqrt(q * q + ly * ly) - 0.036; };
+    } else if (top === 'pelliccia') {
+      sup = (x, y, z) => smin(coatB(x, y, z) - 0.003, collar(x, y, z), 0.015);
+      cover = furCollar;
+      // (l'altezza dietro è quella a cui il dolcevita esce dalla pelliccia: più in basso il filo girerebbe largo sulle spalle)
+      yF = 0.44; yR = 0.615; xn = 0.08; k = 27;
+      if (pearls) { yF = 0.492; k = 19; }
+    } else {
+      sup = (x, y, z) => smin(bodyF(x, y, z), neckF(x, y, z), 0.035); k = 34; yR = 0.6; xn = 0.056;
+    }
+    // la cinghia della macchina fotografica parte dai lati della macchina (x0), quasi dritta fino al collo
+    let x0 = 0;
+    if (camera) { x0 = 0.042; k = (min(yR, 0.61) - 0.325) / (xn * xn - x0 * x0); yF = 0.325 - k * x0 * x0; }
+    // il foglio: una "U" (parabola) vista di fronte che, arrivata all'altezza del collo, resta in piano e gli gira dietro
+    const Y = (x, z) => { const zb = 1.2 * max(0, z - 0.012); return smin(yF + k * (x * x + zb * zb), yR, 0.014); };
+    const E = 2e-4, g = [0, 0, 0], h = [0, 0, 0];
+    const G1 = (x, y, z) => sup(x, y, z) - lift, G2 = (x, y, z) => y - Y(x, z);
+    const grad = (F, x, y, z, o) => { o[0] = (F(x + E, y, z) - F(x - E, y, z)) / (2 * E); o[1] = (F(x, y + E, z) - F(x, y - E, z)) / (2 * E); o[2] = (F(x, y, z + E) - F(x, y, z - E)) / (2 * E); };
+    // riporta un punto sull'incrocio delle due superfici (qualche passo di Newton)
+    const snap = (q) => {
+      for (let i = 0; i < 5; i++) {
+        const a = G1(q[0], q[1], q[2]), b = G2(q[0], q[1], q[2]);
+        if (abs(a) + abs(b) < 2e-5) break;
+        grad(G1, q[0], q[1], q[2], g); grad(G2, q[0], q[1], q[2], h);
+        const gg = g[0] * g[0] + g[1] * g[1] + g[2] * g[2], hh = h[0] * h[0] + h[1] * h[1] + h[2] * h[2], gh = g[0] * h[0] + g[1] * h[1] + g[2] * h[2];
+        const det = gg * hh - gh * gh;
+        if (!(det > 1e-9)) break;
+        const u = (-a * hh + b * gh) / det, v = (-b * gg + a * gh) / det;
+        for (let j = 0; j < 3; j++) q[j] += u * g[j] + v * h[j];
+      }
+    };
+    // si parte dal fondo della "U", in mezzo al petto (o dal lato della macchina fotografica), e si cammina verso destra
+    let z0 = -0.4, z1 = 0.012;
+    const yS = Y(x0, -0.1);
+    for (let i = 0; i < 40; i++) { const m = (z0 + z1) / 2; if (G1(x0, yS, m) > 0) z0 = m; else z1 = m; }
+    const q = [x0, yS, z0], pts = [[q[0], q[1], q[2]]], t = x0 ? [0.1, 1, 0] : [1, 0, 0], STEP = 0.006;
+    let closed = false;
+    for (let n = 0; n < 150; n++) {
+      grad(G1, q[0], q[1], q[2], g); grad(G2, q[0], q[1], q[2], h);
+      let cx = g[1] * h[2] - g[2] * h[1], cy = g[2] * h[0] - g[0] * h[2], cz = g[0] * h[1] - g[1] * h[0];
+      const cl = Math.hypot(cx, cy, cz);
+      if (!(cl > 1e-9)) break;
+      const sg = (cx * t[0] + cy * t[1] + cz * t[2] < 0 ? -1 : 1) / cl;
+      t[0] = cx * sg; t[1] = cy * sg; t[2] = cz * sg;
+      for (let j = 0; j < 3; j++) q[j] += t[j] * STEP;
+      snap(q);
+      if (!(abs(q[0]) < 0.3 && abs(q[2]) < 0.3 && q[1] > 0.3 && q[1] < 0.8)) break;
+      if (q[0] <= 0 && n > 4) { const a = pts[pts.length - 1], f = a[0] / (a[0] - q[0]); pts.push([0, a[1] + (q[1] - a[1]) * f, a[2] + (q[2] - a[2]) * f]); closed = true; break; }
+      pts.push([q[0], q[1], q[2]]);
+      // sparita sotto il cappuccio (o la sciarpa, o il pelo): si ferma lì sotto, ben nascosta
+      if (q[1] > yStop || (cover && cover(q[0], q[1], q[2]) < -0.013)) break;
+    }
+    // segmenti (metà destra: l'altra è allo specchio) con la lunghezza percorsa, per le maglie
+    const n = pts.length - 1, seg = new Float64Array(n * 8), lo = [9, 9, 9], hi = [-9, -9, -9];
+    let len = 0;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l2 = dx * dx + dy * dy + dz * dz;
+      seg.set([a[0], a[1], a[2], dx, dy, dz, 1 / max(l2, 1e-12), len], i * 8);
+      len += sqrt(l2);
+    }
+    for (const a of pts) for (let j = 0; j < 3; j++) { lo[j] = min(lo[j], a[j]); hi[j] = max(hi[j], a[j]); }
+    const pad = rad + 0.012;
+    // perle: una ogni 21 millimetri lungo il filo, a partire da quella in mezzo
+    let beads = null;
+    if (pearls) {
+      beads = [];
+      for (let sAt = 0, i = 0; sAt < len && i < n; sAt += 0.0212) {
+        while (i < n - 1 && seg[(i + 1) * 8 + 7] <= sAt) i++;
+        const o = i * 8, u = (sAt - seg[o + 7]) * sqrt(seg[o + 6]);
+        beads.push(seg[o] + seg[o + 3] * u, seg[o + 1] + seg[o + 4] * u, seg[o + 2] + seg[o + 5] * u);
+      }
+    }
+    // gruppi di 8 segmenti con la loro sfera: chi è lontano da un gruppo non ne guarda i segmenti
+    const grp = [];
+    for (let i = 0; i < n; i += 8) {
+      const j = min(n, i + 8), a = pts[i], b = pts[j], cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2, cz = (a[2] + b[2]) / 2;
+      let r = 0;
+      for (let m = i; m <= j; m++) r = max(r, Math.hypot(pts[m][0] - cx, pts[m][1] - cy, pts[m][2] - cz));
+      grp.push(cx, cy, cz, r);
+    }
+    return { seg, n, grp, rad, lift, len, closed, beads, lo: lo.map((v) => v - pad), hi: hi.map((v) => v + pad), s: 0 };
+  }
+  // distanza dalle perle infilate sul filo
+  function beadD(x, y, z, c) {
+    const X = abs(x), b = c.beads;
+    let best = 1e9;
+    for (let i = 0; i < b.length; i += 3) { const dx = X - b[i], dy = y - b[i + 1], dz = z - b[i + 2], d2 = dx * dx + dy * dy + dz * dz; if (d2 < best) best = d2; }
+    return sqrt(best) - c.rad;
+  }
+  // distanza dal filo della catena (e, in CHAIN.s, a che punto del filo siamo)
+  function chainD(x, y, z, c = CHAIN) {
+    const X = abs(x), sg = c.seg, gp = c.grp;
+    let best = 1e9, bs = 0;
+    for (let k = 0, i0 = 0; k < gp.length; k += 4, i0 += 8) {
+      const gx = X - gp[k], gy = y - gp[k + 1], gz = z - gp[k + 2], far = sqrt(gx * gx + gy * gy + gz * gz) - gp[k + 3];
+      if (far > 0 && far * far > best) continue;
+      for (let i = i0, o = i0 * 8, e = min(c.n, i0 + 8); i < e; i++, o += 8) {
+        const px = X - sg[o], py = y - sg[o + 1], pz = z - sg[o + 2], dx = sg[o + 3], dy = sg[o + 4], dz = sg[o + 5];
+        let u = (px * dx + py * dy + pz * dz) * sg[o + 6];
+        u = u < 0 ? 0 : u > 1 ? 1 : u;
+        const ex = px - dx * u, ey = py - dy * u, ez = pz - dz * u, d2 = ex * ex + ey * ey + ez * ez;
+        if (d2 < best) { best = d2; bs = sg[o + 7] + u * sqrt(dx * dx + dy * dy + dz * dz); }
+      }
+    }
+    c.s = x < 0 ? -bs : bs;
+    return sqrt(best) - c.rad;
+  }
   function torso(x, y, z) {
     const X = abs(x);
     T.id = ID.pants;
     const P = pantsP(x, y, z);
-    let d = P, surf;
+    let d = P, surf, under;
     if ((legs === 'cargo' || legs === 'mimetica') && y < -0.04 && y > -0.28) for (const s of [1, -1]) {
       const lx = s * x - HX;
       if (lx > 0.03) d = U(d, max(max(abs(y + 0.16) - 0.07, abs(z - 0.006) - 0.052), shell(thighBase(lx, y, z), 0.005)), 0.002, ID.pocket);
@@ -733,13 +956,13 @@ export function charParts(sp) {
       } else if (sp.collar === 'alto') { const cl = collar(x, y, z); d = U(d, cl, 0.02, ID.collar); surf = min(jb, cl); }
       else if (sp.collar === 'camicia') {
         let sc = rcylY(x, y, z, 0.07, 0.575, 0.645, 0.009);
-        sc = smax(sc, -cap(x, y, z, 0, 0.5, 0.012, 0, 0.8, 0.014, 0.058), 0.004);
+        sc = smax(sc, -cap(x, y, z, 0, 0.5, 0.012, 0, 0.8, 0.014, NECK_IN), 0.004);
         for (const s2 of [-1, 1]) sc = smin(sc, cap(x, y, z, s2 * 0.016, 0.6, -0.063, s2 * 0.062, 0.54, -0.083, 0.013), 0.007);
         d = U(d, sc, 0.005, ID.collar);
       } else if (top === 'maglia') {
         d = U(d, torusY(x, y - 0.578 - 0.06 * z, z - 0.012, 0.064, 0.0115), 0.01, ID.collar);
       } else {
-        const hd = hood(x, y, z); d = U(d, hd, 0.012, ID.hood); surf = min(jb, hd);
+        const hd = hood(x, y, z); d = U(d, hd, 0.012, ID.hood); surf = min(jb, hd); under = jb;
         for (const s of [-1, 1]) d = U(d, cap(x, y, z, s * 0.04, 0.55, -0.078, s * 0.044, 0.432, -0.146, 0.0085, 0.0085), 0.004, ID.cord);
         for (const s of [-1, 1]) d = U(d, cap(x, y, z, s * 0.044, 0.436, -0.146, s * 0.045, 0.406, -0.15, 0.0108, 0.0108), 0.003, ID.metal);
       }
@@ -762,26 +985,27 @@ export function charParts(sp) {
     } else if (top === 'giacca') {
       const jb = suit(x, y, z, P);
       const V = X - 0.22 * (y - 0.24), open = max(V, -(y - 0.24));
-      d = U(d, max(jb, -max(max(open, z), -jb - 0.011)), 0.004, ID.jacket);
+      // scollatura: un incavo basso con i bordi morbidi (profondo e a pareti dritte veniva seghettato)
+      d = U(d, smax(jb, -smax(max(open, z), -jb - SUIT_IN, 0.003), 0.003), 0.004, ID.jacket);
       surf = jb;
       if (z < 0 && y > 0.25 && y < 0.64) {
         // revers ai lati della scollatura, con la tacca
         let w = 0.034 * sstep(0.27, 0.5, y) * (1 - sstep(0.6, 0.64, y));
-        w *= 1 - 0.7 * cov(abs(y - 0.515) - 0.006, 0.004);
-        if (w > 0.002) d = U(d, max(max(abs(V - w / 2) - w / 2, shell(jb, 0.0042)), 0.25 - y), 0.002, ID.lapel);
+        w *= 1 - 0.7 * sstep(0.01, 0.002, abs(y - 0.515));
+        if (w > 0.002) d = U(d, max(max(abs(V - w / 2) - w / 2, shell(jb, 0.0028)), 0.25 - y), 0.003, ID.lapel);
         if (sp.tie) {
           // cravatta: nodo e pala con la punta
           d = U(d, rbox(x, y - 0.592, z + 0.07, 0.016, 0.017, 0.012, 0.008), 0.003, ID.tie);
           const tw = 0.016 + 0.05 * (0.575 - y);
-          d = U(d, max(max(X - tw, abs(jb + 0.011 - 0.0045) - 0.0045), max(y - 0.578, 0.255 + 0.9 * X - y)), 0.002, ID.tie);
+          d = U(d, max(max(X - tw, abs(jb + SUIT_IN - 0.003) - 0.003), max(y - 0.578, 0.255 + 0.9 * X - y)), 0.002, ID.tie);
           // pochette
           d = U(d, rbox(x + 0.105, y - 0.418, z + 0.116, 0.018, 0.011, 0.006, 0.004), 0.002, ID.tie);
         }
       }
       // colletto della camicia con le punte
       let sc = rcylY(x, y, z, 0.064, 0.582, 0.655, 0.008);
-      sc = smax(sc, -cap(x, y, z, 0, 0.5, 0.012, 0, 0.8, 0.014, 0.054), 0.004);
-      for (const s of [-1, 1]) sc = smin(sc, cap(x, y, z, s * 0.012, 0.6, -0.058, s * 0.046, 0.556, -0.07, 0.011), 0.006);
+      sc = smax(sc, -cap(x, y, z, 0, 0.5, 0.012, 0, 0.8, 0.014, NECK_IN), 0.004);
+      for (const s of [-1, 1]) sc = smin(sc, cap(x, y, z, s * 0.012, 0.602, -0.058, s * 0.05, 0.55, -0.071, 0.0105, 0.004), 0.006);
       d = U(d, sc, 0.004, ID.shirt);
       for (const by of [0.205, 0.125]) { const r = 0.176 + 0.024 * (by + 0.05) / 0.44; d = U(d, sph(x, y - by, z + 0.68 * r - 0.001, 0.0095), 0.002, ID.metal); }
     } else if (top === 'cappotto') {
@@ -797,19 +1021,21 @@ export function charParts(sp) {
       d = U(d, sqrt(q * q + ly * ly) - 0.036, 0.02, ID.scarf);
       d = U(d, rbox(x + 0.052, y - 0.39, z - coatFront(0.39) + 0.012, 0.033, 0.13, 0.009, 0.007), 0.01, ID.scarf);
     } else if (top === 'pelliccia') {
-      const cb = coat(x, y, z);
+      const cb0 = coatB(x, y, z), cb = cb0 + 0.0038 * puff(x, y, z) * sstep(0.05, 0.11, Math.hypot(X - 0.2, y - 0.45));
       d = U(d, cb, 0, ID.fur);
       surf = cb;
-      // dolcevita crema
+      // dolcevita crema (il confine col pelo lo decide la pelliccia liscia: con gli sbuffi veniva a gocce)
       const tn = collar(x, y, z);
-      d = U(d, tn, 0.015, ID.blouse);
+      if (tn < cb0) T.id = ID.blouse;
+      d = smin(d, tn, 0.015);
       // collo di pelo sulle spalle, aperto davanti
-      const dy = y - 0.555, dz = z - 0.02, ly = dy * HC + dz * HSN, lz = -dy * HSN + dz * HC;
-      const q = sqrt(x * x / 1.3 + lz * lz) - 0.125;
-      let fc = sqrt(q * q + ly * ly) - 0.052 + 0.009 * fur(x * 1.3, y * 1.3, z * 1.3);
-      fc = smax(fc, -(z + 0.06), 0.04);
+      const fc = furCollar(x, y, z) + 0.0045 * puff(x * 1.4, y * 1.4, z * 1.4);
       d = U(d, fc, 0.03, ID.fur);
-      if (sp.pearls && z < 0.02 && y > 0.45 && y < 0.65) for (const [px, py, pz] of PEARLS) d = U(d, sph(x - px, y - py, z - pz, 0.0118), 0.002, ID.pearl);
+      // giro di perle: appoggiato sul petto, sale ai lati del dolcevita e sparisce sotto il collo di pelo
+      if (sp.pearls) {
+        const c = PEARL || (PEARL = neckPath(2));
+        if (X < c.hi[0] && y > c.lo[1] && y < c.hi[1] && z > c.lo[2] && z < c.hi[2] && d < c.rad + c.lift + 0.006) d = U(d, beadD(x, y, z, c), 0.0015, ID.pearl);
+      }
     } else if (top === 'crop') {
       // pelle (pancia scoperta, spalle nude) e sopra il top corto a costine con le spalline larghe
       const bb = bodyF(x, y, z);
@@ -828,16 +1054,17 @@ export function charParts(sp) {
       if (z < 0) d = U(d, rbox(x, y - 0.03, z + 0.104, 0.019, 0.0145, 0.005, 0.004), 0.002, ID.buckle);
     }
     d = U(d, cap(x, y, z, 0, 0.53, 0.012, 0, 0.77, 0.02, 0.052, 0.05), 0, ID.neck);
-    // catenina: una "U" appoggiata su colletto e petto, a maglie
-    if (sp.chain && z < 0 && abs(x) < 0.11 && y > 0.42 && y < 0.62) {
-      const big = sp.bag === 'marsupio' ? 1.25 : 1;
-      const yc = (sp.collar === 'alto' ? 0.488 : 0.47) + 17 * x * x, dist = (y - yc) / sqrt(1 + 1156 * x * x);
-      d = U(d, max(abs(surf - 0.006 * big) - 0.0058 * big, abs(dist) - (0.0068 + 0.0018 * abs(sin(x * 190))) * big), 0, ID.gold);
+    // catenina: un tubo tondo intorno al suo filo (chainPath)
+    if (sp.chain) {
+      const c = CHAIN || (CHAIN = neckPath(false));
+      if (X < c.hi[0] && y > c.lo[1] && y < c.hi[1] && z > c.lo[2] && z < c.hi[2] && d < c.rad + c.lift + 0.006) d = U(d, chainD(x, y, z), 0.0015, ID.gold);
     }
-    // macchina fotografica al collo (turista)
+    // macchina fotografica al collo (turista): la cinghia gira dietro il collo, come la catena
+    if (sp.camera) {
+      const c = CAMSTRAP || (CAMSTRAP = neckPath(true));
+      if (X < c.hi[0] && y > c.lo[1] && y < c.hi[1] && z > c.lo[2] && z < c.hi[2] && d < c.rad + c.lift + 0.006) d = U(d, chainD(x, y, z, c), 0.0015, ID.strap);
+    }
     if (sp.camera && z < 0 && abs(x) < 0.13 && y > 0.22 && y < 0.64) {
-      const yc = 0.3 + 30 * x * x, dist = (y - yc) / sqrt(1 + 3600 * x * x);
-      if (y > 0.31) d = U(d, max(abs(surf - 0.006) - 0.005, abs(dist) - 0.0085), 0, ID.strap);
       const zc = jacketFront(0.29) - 0.027;
       d = U(d, rbox(x, y - 0.29, z - zc, 0.058, 0.036, 0.024, 0.009), 0.004, ID.camBody);
       d = U(d, cap(x, y, z, 0.008, 0.286, zc - 0.015, 0.008, 0.286, zc - 0.05, 0.021, 0.019), 0.004, ID.lens);
@@ -845,7 +1072,8 @@ export function charParts(sp) {
     // tracolla: dalla spalla destra al fianco sinistro
     if (sp.bag) {
       const pl = 0.823 * (x - 0.12) - 0.568 * (y - 0.52);
-      if (abs(pl) < 0.05) d = U(d, max(abs(pl) - (sp.bag === 'marsupio' ? 0.012 : 0.016), shell(surf)), 0, ID.strap);
+      const u = abs(pl) - (sp.bag === 'marsupio' ? 0.012 : 0.016);
+      if (u < 0 && surf < 0.03) d = U(d, band(u, surf, 0.006), 0, ID.strap);
     }
     if (sp.bag === 'borsello') {
       const bx = x + 0.112, bz = z + 0.128 + BZ, ca = cos(0.38), sa = sin(0.38);
@@ -862,8 +1090,10 @@ export function charParts(sp) {
     }
     if (sp.back && z < 0.16 && y > 0.18) {
       const sx = sp.back === 'cubo' ? 0.1 : 0.085;
-      d = U(d, max(max(abs(X - sx) - 0.021, shell(surf, 0.005)), 0.2 - y), 0, ID.pstrap);
-      if (sp.back === 'cubo' && z < 0) d = U(d, max(max(abs(y - 0.4) - 0.0085, shell(surf, 0.009)), X - sx), 0, ID.pstrap);
+      // (le cinghie dello zaino passano sotto il cappuccio abbassato, non sopra)
+      const u = max(abs(X - sx) - 0.021, 0.2 - y), ss = under === undefined ? surf : under;
+      if (u < 0 && ss < 0.03) d = U(d, band(u, ss, 0.0065), 0, ID.pstrap);
+      if (sp.back === 'cubo' && z < 0) { const v = max(abs(y - 0.4) - 0.0095, X - sx); if (v < 0 && ss < 0.03) d = U(d, band(v, ss, 0.0085), 0, ID.pstrap); }
     }
     return d;
   }
@@ -878,11 +1108,11 @@ export function charParts(sp) {
       const P = pantsP(x, y, z), w = 0.0035;
       if (tutaLike) {
         const B = xxl ? bandX(x, y, z) : bandD(x, y, z, P), J = xxl ? felpona(x, y, z, P) : jacket(x, y, z, P);
-        const col = mix(pc, paintTorsoTop(x, y, z, nx, ny, nz, ID.collar), sstep(-w, w, P - B));
-        return mix(col, paintTorsoTop(x, y, z, nx, ny, nz, ID.jacket), sstep(-w, w, min(P, B) - J));
+        const col = mix(pc, paintTorsoTop(x, y, z, nx, ny, nz, ID.collar), edge(-w, w, P - B, w));
+        return mix(col, paintTorsoTop(x, y, z, nx, ny, nz, ID.jacket), edge(-w, w, min(P, B) - J, w));
       }
-      if (top === 'giacca') return mix(pc, paintTorsoTop(x, y, z, nx, ny, nz, ID.jacket), sstep(-w, w, P - suit(x, y, z, P)));
-      if (coatLike) return mix(pc, paintTorsoTop(x, y, z, nx, ny, nz, top === 'pelliccia' ? ID.fur : ID.jacket), sstep(-w, w, P - coat(x, y, z)));
+      if (top === 'giacca') return mix(pc, paintTorsoTop(x, y, z, nx, ny, nz, ID.jacket), edge(-w, w, P - suit(x, y, z, P), w));
+      if (coatLike) return mix(pc, paintTorsoTop(x, y, z, nx, ny, nz, top === 'pelliccia' ? ID.fur : ID.jacket), edge(-w, w, P - coat(x, y, z), w));
       return pc;
     }
     return paintTorsoTop(x, y, z, nx, ny, nz, id);
@@ -935,7 +1165,13 @@ export function charParts(sp) {
       if (z < 0 && y > -0.33 && y < 0.45) col = mix(col, mix(C.tuta, BLACK, 0.35), cov(abs(x - 0.092) - 0.0022, 0.002));
       return col;
     }
-    if (id === ID.gold) return C.gold;
+    if (id === ID.gold) {
+      // le maglie: una chiara e una più scura, a bordi netti lungo il filo
+      const c = CHAIN || (CHAIN = neckPath(false));
+      chainD(x, y, z);
+      const L = 0.0135 * (sp.bag === 'marsupio' ? 1.25 : 1), f = abs(c.s) / L + 0.5, i = Math.floor(f), u = f - i, e = min(u, 1 - u) * L;
+      return mix(C.gold, C.goldDark, cov(i & 1 ? -e : e, 0.0012));
+    }
     if (id === ID.metal) return top === 'giacca' ? mix(C.tuta, BLACK, 0.5) : C.metal;
     if (id === ID.strap) return sp.bag === 'marsupio' ? lin('#202020') : C.strap;
     if (id === ID.cord) return C.cord;
@@ -945,10 +1181,7 @@ export function charParts(sp) {
     if (id === ID.shirt) return C.shirt;
     if (id === ID.tie) return mix(C.tie, mix(C.tie, BLACK, 0.3), cov(abs(sin((x + y) * 160)) - 0.25, 0.2) * 0.6);
     if (id === ID.lapel) return mix(C.tuta, WHITE, 0.04);
-    if (id === ID.fur) {
-      const f = fur(x * 1.7, y * 1.7, z * 1.7);
-      return mix(mix(C.tuta, BLACK, 0.25), mix(C.tuta, [1, 0.92, 0.8], 0.25), 0.5 + 0.5 * f);
-    }
+    if (id === ID.fur) return furCol(x, y, z);
     if (id === ID.pack) {
       let col = C.pack;
       if (sp.back === 'cubo') {
@@ -977,8 +1210,8 @@ export function charParts(sp) {
     if (id === ID.pants) return C.pants;
     const c = C.tuta;
     if (top === 'giacca' && id === ID.jacket) {
-      // dentro la scollatura c'è la camicia
-      if (z < 0 && y > 0.24 && X - 0.22 * (y - 0.24) < 0.001) return C.shirt;
+      // dentro la scollatura c'è la camicia: sul fondo dell'incavo (il bordo resta della giacca)
+      if (z < 0 && y > 0.22 && X - 0.22 * (y - 0.24) < 0.012) { const k = cov(suit(x, y, z, pantsP(x, y, z)) + SUIT_IN * 0.55, 0.0015); if (k > 0) return mix(c, C.shirt, k); }
       let col = c;
       if (z < 0 && y < 0.05 && y > -0.08) col = mix(col, mix(c, BLACK, 0.35), cov(abs(y - 0.02) - 0.0025, 0.002) * cov(abs(X - 0.11) - 0.05, 0.003));
       return col;
@@ -987,9 +1220,9 @@ export function charParts(sp) {
       let col = c;
       const zipTop = top === 'felpa' ? -1 : sp.collar === 'alto' ? 0.7 : 0.55;
       if (nz < -0.45 && y > -0.05 && y < zipTop) { col = mix(col, mix(c, BLACK, 0.4), cov(X - 0.0062, 0.0025)); col = mix(col, top === 'rider' ? C.zip : C.metal, cov(X - 0.0032, 0.0022)); }
-      if (id === ID.jacket && y > 0.0 && y < 0.43 && ny < 0.6 && abs(nx) > 0.5) col = mix(col, C.stripe, stripeCov(Math.atan2(nz, abs(nx)), 0.17));
+      if (id === ID.jacket && y > 0.0 && y < 0.43 && ny < 0.6 && abs(nx) > 0.5) col = mix(col, C.stripe, stripeSide(abs(z - 0.014 * (y - 0.03) / 0.36)));
       if (top === 'rider' && id === ID.jacket) col = mix(col, C.band, max(cov(abs(y - 0.262) - 0.015, 0.003), cov(abs(y - 0.35) - 0.015, 0.003)));
-      if (id === ID.collar && y > 0.3 && top === 'tuta') col = mix(col, C.stripe, 0.85 * sstep(0.618, 0.626, y));
+      if (id === ID.collar && y > 0.3 && top === 'tuta') col = mix(col, C.stripe, 0.85 * edge(0.618, 0.626, y, 0.008));
       if (id === ID.collar && y < 0.03) col = mix(col, BLACK, 0.03 * (1 + sin(Math.atan2(z, x) * 70)));
       if (id === ID.hood) col = mix(col, BLACK, 0.06);
       if (id === ID.pocket) { const hw = 0.122 - 0.26 * (y - 0.055); col = mix(col, mix(c, BLACK, 0.35), cov(abs(X - hw) - 0.004, 0.003) * sstep(0.1, 0.13, y)); }
@@ -1000,7 +1233,8 @@ export function charParts(sp) {
   }
 
   // ---------------- Braccia (lato destro; il sinistro è specchiato) ----------------
-  const stripeAt = (nx, ny, nz, w = 1) => (ny > 0.75 || nx < 0.1 ? 0 : stripeCov(Math.atan2(nz, nx) * w, 0.07));
+  // (la posizione intorno all'arto, non la direzione della superficie: sulle pieghe le righe venivano a pezzi)
+  const stripeAt = (x, z, ny, w = 1) => (ny > 0.75 || x < 0.012 ? 0 : stripeCov(Math.atan2(z, x) * w, 0.07));
   function armU(x, y, z) {
     if (bare) {
       // braccio nudo con la spalla tonda
@@ -1011,7 +1245,7 @@ export function charParts(sp) {
       T.id = top === 'pelliccia' ? ID.fur : ID.jacket;
       let d = cap(x, y, z, 0, -0.01, 0, 0, -0.235, 0, 0.088, 0.08);
       d = smin(d, sph(x + 0.018, y + 0.012, z, 0.082), 0.035);
-      return top === 'pelliccia' ? d + 0.005 * fur(x, y, z) : d + fold(y, -0.24, -0.12, 0.0025, 60) * (z < 0 ? 1 : 0.4);
+      return top === 'pelliccia' ? d + 0.0038 * puff(x, y, z) * sstep(-0.01, -0.07, y) * sstep(-0.235, -0.175, y) : d + fold(y, -0.24, -0.12, 0.0025, 60) * (z < 0 ? 1 : 0.4);
     }
     if (top === 'maglia') {
       // manica corta con l'orlo, poi il braccio nudo fino al gomito
@@ -1041,7 +1275,7 @@ export function charParts(sp) {
       // maniche in tie-dye: la spirale continua a righe oblique; polsini a costine un po' più scuri
       const a = Math.atan2(z, x), n = C.dye.length;
       const s2 = (part === 'U' ? 0 : 2.6) - y * 13 + (a / (2 * Math.PI)) * n + 0.3 * sin(y * 50 + a * 3);
-      const col = dyeCol(s2, 0.4 * Math.pow(max(0, sin(a * 7 + y * 40)), 16));
+      const col = dyeCol(s2, 0.28 * Math.pow(max(0, sin(a * 7 + y * 40)), 5));
       return id === ID.cuff ? mix(col, BLACK, 0.1 + 0.05 * (1 + sin(a * 36))) : col;
     }
     if (id === ID.nail) return mix(C.nail, WHITE, 0.45 * Math.pow(max(0, nx * 0.7 + ny * 0.3), 6));
@@ -1065,7 +1299,7 @@ export function charParts(sp) {
     if (id === ID.cuff) return mix(C.tuta, BLACK, 0.12 + 0.06 * (1 + sin(Math.atan2(z, x) * 36)));
     if (id === ID.shirt) return C.shirt;
     if (id === ID.watch) return y < -0.178 + 0.0 && nx > 0.6 && abs(z) < 0.012 ? lin('#f4f0e6') : C.gold;
-    if (id === ID.fur) { const f = fur(x * 1.7, y * 1.7, z * 1.7); return mix(mix(C.tuta, BLACK, 0.25), mix(C.tuta, [1, 0.92, 0.8], 0.25), 0.5 + 0.5 * f); }
+    if (id === ID.fur) return furCol(x, y, z);
     if (id === ID.spk) {
       const col = mix(C.spk, mix(C.spk, BLACK, 0.18), 0.5 + 0.5 * sin(z * 260) * sin((y + 0.43) * 260));
       return mix(col, C.spkDark, sstep(-0.47, -0.475, y));
@@ -1093,7 +1327,7 @@ export function charParts(sp) {
     let col = C.tuta;
     if (top === 'rider') col = mix(col, C.band, cov(abs(y + 0.12) - 0.014, 0.003) * (y > -0.3 ? 1 : 0));
     if (top === 'giacca' && y < -0.11 && y > -0.152 && nx > 0.5) for (const bz of [-0.012, 0.004, 0.02]) col = mix(col, mix(C.tuta, BLACK, 0.5), cov(sqrt((y + 0.135) ** 2 + (z - bz) ** 2) - 0.004, 0.002));
-    return mix(col, C.stripe, stripeAt(nx, ny, nz));
+    return mix(col, C.stripe, stripeAt(x, z, ny));
   }
   // mano da cartone (origine al polso): palmo verso il corpo, pollice in avanti
   const FING = [[-0.028, 0.0094, 0.048], [-0.0095, 0.0106, 0.056], [0.0095, 0.0104, 0.054], [0.027, 0.0094, 0.046]];
@@ -1143,8 +1377,8 @@ export function charParts(sp) {
     if (top === 'pelliccia') {
       T.id = ID.fur;
       let d = cap(x, y, z, 0, 0.005, 0, 0, -0.13, -0.004, 0.08, 0.086);
-      d = smax(d, -(y + 0.14), 0.02) + 0.005 * fur(x, y, z);
-      return U(d, rcylY(x, y, z, 0.07, -0.178, -0.122, 0.022) + 0.009 * fur(x * 1.3, y * 1.3, z * 1.3), 0.012, ID.fur);
+      d = smax(d, -(y + 0.14), 0.02) + 0.0038 * puff(x, y + 0.3, z) * sstep(0.005, -0.05, y);
+      return U(d, rcylY(x, y, z, 0.07, -0.178, -0.122, 0.022) + 0.0045 * puff(x * 1.4, y * 1.4, z * 1.4), 0.012, ID.fur);
     }
     if (top === 'cappotto') {
       let d = cap(x, y, z, 0, 0.005, 0, 0, -0.14, -0.004, 0.074, 0.07);
@@ -1331,7 +1565,7 @@ export function charParts(sp) {
       if (legs === 'completo' && nz < -0.75) col = mix(col, WHITE, 0.12 * cov(abs(x - 0.0) - 0.003, 0.0025));
       if (legs === 'cargo' && part === 'shin' && sp.band) col = mix(col, C.band, cov(abs(y + 0.115) - 0.013, 0.003));
       if (legs === 'collant') col = mix(col, WHITE, 0.08 * Math.pow(max(0, -nz), 6));
-      return mix(col, C.stripe, legs === 'tuta' ? stripeAt(nx, ny, nz, 1.2) : 0);
+      return mix(col, C.stripe, legs === 'tuta' ? stripeAt(x, z, ny, 1.2) : 0);
     }
     return paintShoe(x / SS, (y + GND) / SS, z / SS, nx, ny, nz, id);
   }
@@ -1601,7 +1835,7 @@ export function charParts(sp) {
   parts.skin = (x, y, z) => {
     const dr = thighBase(x - HX, y, z), dl = thighBase(-(x + HX), y, z), onLeg = min(dr, dl) < 0.005 && y < 0.0;
     const t = max(sstep(y0, y1, y), onLeg ? sstep(0.0, -0.06, y) : 0);
-    const side = onLeg && y < -0.03 ? (dr < dl ? 1 : 0) : sstep(-cc, cc, x);
+    const side = onLeg && y < -0.03 ? (x > 0 ? 1 : 0) : sstep(-cc, cc, x);
     return [1 - t, t * (1 - side), t * side];
   };
   return parts;

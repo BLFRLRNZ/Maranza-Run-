@@ -54,7 +54,9 @@ export class Player {
     this.anim.key = 'intro';
   }
   setHero(spec) {
-    const r = makeRig(spec, { ankles: true, prio: -2 });
+    // un modello chiesto prima e non ancora arrivato non serve più: la sua costruzione si ferma
+    if (this.nextRig && this.nextRig !== this.rig) releaseRig(this.nextRig);
+    const r = makeRig(spec, { ankles: true, prio: -2, closeUp: true });
     this.nextRig = r;
     // il nuovo modello (un altro personaggio o un capo provato nel negozio) entra quando è pronto,
     // così non sparisce mentre si costruisce; quello vecchio libera la memoria se era un vestito

@@ -61,7 +61,8 @@ export function shadowize(obj) {
   obj.traverse((o) => {
     if (!o.isMesh) return;
     const u = o.material.userData || {};
-    o.castShadow = !!u.cast; o.receiveShadow = !!u.receive;
+    // i personaggi scolpiti fanno ombra con una copia leggera (userData.shadowOnly) e non con le mesh che si vedono
+    o.castShadow = !!u.cast && !o.userData.noCast; o.receiveShadow = !!u.receive && !o.userData.shadowOnly;
     if (o.castShadow) o.customDepthMaterial = DEPTH;
   });
   return obj;
@@ -134,8 +135,8 @@ export function initMaterials() {
   }
   // personaggi: le righe ondulate e le finestre dell'aria delle TN si disegnano qui, punto per punto
   const ob = MAT.char.onBeforeCompile;
-  MAT.char.onBeforeCompile = (sh) => { ob(sh); shoeShader(sh); };
-  MAT.char.customProgramCacheKey = () => 'bend2-rim-tn';
+  MAT.char.onBeforeCompile = (sh) => { ob(sh); shoeShader(sh); rimShader(sh); };
+  MAT.char.customProgramCacheKey = () => 'bend2-rim-tn-m';
 }
 
 // Righe delle TN calcolate nel frammento: restano nitide anche nel primo piano della scenetta.
@@ -190,6 +191,21 @@ if (vShoeA.x + vShoeB.x + vShoeC.x > 0.004) {
   float kR = (1.0 - smoothstep(-a2, a2, abs(dW) - 0.00075)) * mB;
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.42, kR);
 }`;
+// Luce di contorno dei personaggi scolpiti: usa le normali larghe (attributo rimN, vedi macroNormals in sdf.js),
+// così segue la sagoma e non mette un bordino chiaro a ogni piega; dove l'attributo manca vale la normale vera.
+export const RIMMIX = { value: 1 };
+function rimShader(sh) {
+  sh.uniforms.uRimMix = RIMMIX;
+  sh.vertexShader = 'attribute vec3 rimN;\nvarying vec3 vRimN;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
+{
+  vec3 rn = rimN;
+  #ifdef USE_SKINNING
+  rn = vec4(skinMatrix * vec4(rn, 0.0)).xyz;
+  #endif
+  vRimN = normalMatrix * rn;
+}`);
+  sh.fragmentShader = 'varying vec3 vRimN;\nuniform float uRimMix;\n' + sh.fragmentShader.replace('dot(normalize(normal), normalize(vViewPosition))', 'dot(dot(vRimN, vRimN) > 0.01 ? normalize(mix(normalize(normal), normalize(vRimN), uRimMix)) : normalize(normal), normalize(vViewPosition))');
+}
 function shoeShader(sh) {
   sh.vertexShader = SHOE_V + '\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvShoeA = shoeA; vShoeB = shoeB; vShoeC = shoeC; vShoeP = position; vShoeN = normal;');
   sh.fragmentShader = SHOE_F + '\n' + sh.fragmentShader.replace('#include <color_fragment>', SHOE_PAINT);

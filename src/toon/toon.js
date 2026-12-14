@@ -9,10 +9,16 @@ import { partNames, meshPart } from './build.js';
 // Le mesh si costruiscono all'avvio, in parallelo nei worker; se i worker non si possono usare,
 // qui sul thread principale a piccoli passi. Ogni personaggio ha due livelli di dettaglio:
 // 0 da vicino e in corsa, 1 solo per chi è lontano (oltre LOD_FAR metri dalla telecamera).
+// Il protagonista ne ha un terzo, il 2: il primo piano, più fitto, che si vede quando la telecamera gli sta
+// addosso (negozio, scenetta); si costruisce per ultimo e solo per il personaggio in uso.
+// L'ombra non la fanno queste mesh ma una copia leggera (la geometria del livello 1) su un piano a parte
+// (SHADOW_LAYER, che vede solo la telecamera delle ombre): la mappa delle ombre ha texel di qualche centimetro,
+// il dettaglio lì non si vedrebbe, e così ogni personaggio si disegna una volta sola al massimo dettaglio.
 // Lo scheletro ha gli stessi nomi dei personaggi del gioco, così pose e animazioni restano quelle di characters.js.
 
 // ---------- Costruzione delle geometrie ----------
-const LOD_FAR = 14;
+const LOD_FAR = 14, LOD_HI = 6;
+export const SHADOW_LAYER = 1;
 const DONE = new Map(); // 'id:livello' -> geometrie pronte
 const LOAD = new Map(); // 'id:livello' -> { promise, resolve, parts, left, prio }
 const QUEUE = []; // parti in attesa: { id, level, kk, name, prio, n, local }
@@ -87,19 +93,30 @@ function runLocal() {
   pump();
 }
 function partDone(job, m) {
-  const L = LOAD.get(job.kk);
-  if (!L) return;
+  const L = job.L;
+  if (!L || L.dead) return;
   L.parts[job.name] = m;
   if (--L.left > 0) return;
   finish(L, job.kk);
 }
+// si può buttare quello che nessun personaggio in gioco usa: i vestiti (provati e lasciati nel negozio)
+// e il primo piano di chiunque
+const spare = (L) => (L.drip || L.level === 2) && !(USE.get(L.id) > 0);
 function finish(L, kk) {
   const G = makeGeos(L.parts, L.base);
-  LOAD.delete(kk);
-  // un vestito che nessuno usa più (provato e lasciato nel negozio): niente cache, si butta
-  if (L.drip && !(USE.get(L.id) > 0)) dropGeos(G);
-  else DONE.set(kk, G);
+  if (LOAD.get(kk) === L) LOAD.delete(kk);
+  if (spare(L)) { dropGeos(G); L.resolve(null); return; }
+  DONE.set(kk, G);
   L.resolve(G);
+}
+// lascia perdere una costruzione che non serve più: le parti ancora in coda non si fanno
+function cancel(kk) {
+  const L = LOAD.get(kk);
+  if (!L || !spare(L)) return;
+  L.dead = true;
+  LOAD.delete(kk);
+  for (let i = QUEUE.length - 1; i >= 0; i--) if (QUEUE[i].L === L) QUEUE.splice(i, 1);
+  L.resolve(null);
 }
 // avvia (o anticipa) la costruzione di un personaggio a un livello di dettaglio; prio più bassa = prima
 export function toonLoad(id, prio = 1, level = 0) {
@@ -108,41 +125,55 @@ export function toonLoad(id, prio = 1, level = 0) {
   if (G) return Promise.resolve(G);
   let L = LOAD.get(kk);
   if (L) {
-    if (prio < L.prio) { L.prio = prio; for (const j of QUEUE) if (j.kk === kk) j.prio = prio; }
+    if (prio < L.prio) { L.prio = prio; for (const j of QUEUE) if (j.L === L) j.prio = prio; }
     return L.promise;
   }
-  L = { parts: {}, prio, id, base: null, drip: id.includes('~') };
+  L = { parts: {}, prio, id, level, base: null, drip: id.includes('~'), dead: false };
   L.promise = new Promise((res) => { L.resolve = res; });
   LOAD.set(kk, L);
   const queue = (names) => {
     L.left = names.length;
     if (!names.length) { finish(L, kk); return; }
-    for (const name of names) QUEUE.push({ id, level, kk, name, prio: L.prio, n: ++seq, local: false });
+    for (const name of names) QUEUE.push({ id, level, kk, name, prio: L.prio, n: ++seq, local: false, L });
     pump();
   };
   if (L.drip) {
     // personaggio vestito: prima quello di base, poi solo le parti che i capi cambiano
     const dirty = dripParts(id);
-    toonLoad(id.slice(0, id.indexOf('~')), prio, level).then((GB) => { L.base = GB; queue(partNames(id).filter((n) => dirty.has(n))); });
+    toonLoad(baseOf(id), prio, level).then((GB) => {
+      if (L.dead) return;
+      // la base non c'è più (era un primo piano lasciato a metà): niente da fare neanche qui
+      if (!GB) { L.dead = true; if (LOAD.get(kk) === L) LOAD.delete(kk); L.resolve(null); return; }
+      L.base = GB; queue(partNames(id).filter((n) => dirty.has(n)));
+    });
   } else queue(partNames(id));
   return L.promise;
 }
-// quanti personaggi in gioco usano ogni modello: i vestiti che nessuno usa più liberano la memoria
+const baseOf = (id) => (id.includes('~') ? id.slice(0, id.indexOf('~')) : id);
+// quanti personaggi in gioco usano ogni modello (un personaggio vestito conta anche per quello di base, di cui
+// riusa le parti): quello che nessuno usa più libera la memoria, i vestiti del tutto e gli altri il primo piano
 const USE = new Map();
+const use = (id, d) => { USE.set(id, (USE.get(id) || 0) + d); if (id.includes('~')) { const b = baseOf(id); USE.set(b, (USE.get(b) || 0) + d); } };
 function dropGeos(G) { for (const k of G.own || []) G[k].dispose(); }
+function tidy(id) {
+  if (USE.get(id) > 0) return;
+  for (const level of id.includes('~') ? [0, 1, 2] : [2]) {
+    const kk = keyOf(id, level), G = DONE.get(kk);
+    if (G) { dropGeos(G); DONE.delete(kk); }
+    cancel(kk);
+  }
+}
 export function releaseRig(r) {
   if (!r || r.released) return;
   r.released = true;
-  const id = r.toon, n = (USE.get(id) || 1) - 1;
-  USE.set(id, n);
-  if (n > 0 || !id.includes('~')) return;
-  for (const level of [0, 1]) {
-    const kk = keyOf(id, level), G = DONE.get(kk);
-    if (G) { dropGeos(G); DONE.delete(kk); }
-  }
+  // chi aspettava che fosse pronto non resta appeso
+  if (r._ready) { const f = r._ready; r._ready = null; f(); }
+  use(r.toon, -1);
+  tidy(r.toon);
+  if (r.toon.includes('~')) tidy(baseOf(r.toon));
 }
 // per le prove: quante parti aspettano, quali personaggi si stanno costruendo, quanti worker
-export const toonStats = () => ({ variants: [...DONE.keys()].filter((k) => k.includes('~')).join(' '), queue: QUEUE.length, prios: QUEUE.slice(0, 40).map((j) => j.id + ':' + j.name + ':' + j.level + ':' + j.prio).join(' '), load: [...LOAD.keys()].join(' '), workers: workers ? workers.length : 0, busy: workers ? workers.filter((w) => w.job).map((w) => w.job.id + ':' + w.job.name + ':' + w.job.level).join(' ') : '', local });
+export const toonStats = () => ({ variants: [...DONE.keys()].filter((k) => k.includes('~')).join(' '), hi: [...DONE.keys()].filter((k) => k.endsWith(':2')).join(' '), queue: QUEUE.length, prios: QUEUE.slice(0, 40).map((j) => j.id + ':' + j.name + ':' + j.level + ':' + j.prio).join(' '), load: [...LOAD.keys()].join(' '), workers: workers ? workers.length : 0, busy: workers ? workers.filter((w) => w.job).map((w) => w.job.id + ':' + w.job.name + ':' + w.job.level).join(' ') : '', local });
 export const toonPreload = (ids, prio = 1, level = 0) => Promise.all(ids.map((id) => toonLoad(id, prio, level)));
 
 function geo(m) {
@@ -151,6 +182,7 @@ function geo(m) {
   g.setAttribute('normal', new THREE.BufferAttribute(m.N, 3, true));
   g.setAttribute('color', new THREE.BufferAttribute(m.C, 3, true));
   g.setIndex(new THREE.BufferAttribute(m.I, 1));
+  if (m.M) g.setAttribute('rimN', new THREE.BufferAttribute(m.M, 3, true));
   if (m.E) {
     // righe delle TN: maschera della tomaia + colore delle righe, maschera dell'intersuola + colore dell'aria,
     // maschera della suola + colore dell'intersuola
@@ -172,8 +204,8 @@ function geo(m) {
 // arti sinistri: specchio di quelli destri
 function mirrorX(g) {
   const m = g.clone();
-  const p = m.attributes.position, n = m.attributes.normal;
-  for (let i = 0; i < p.count; i++) { p.setX(i, -p.getX(i)); n.setX(i, -n.getX(i)); }
+  const p = m.attributes.position, n = m.attributes.normal, r = m.attributes.rimN;
+  for (let i = 0; i < p.count; i++) { p.setX(i, -p.getX(i)); n.setX(i, -n.getX(i)); if (r) r.setX(i, -r.getX(i)); }
   const ix = m.index.array;
   for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; }
   m.computeBoundingSphere();
@@ -197,9 +229,18 @@ function makeGeos(parts, base = null) {
 // ---------- Occhi e occhiali ----------
 const EYES = new Map();
 let EYE_GEO = null;
-function eyeMat(iris) {
-  let m = EYES.get(iris);
+// shade: dietro le lenti scure l'occhio resta in ombra (se no, di lato, spunta un pezzo di bianco)
+function eyeMat(iris, shade = false) {
+  const key = iris + (shade ? '|ombra' : '');
+  let m = EYES.get(key);
   if (m) return m;
+  if (shade) {
+    m = bend(eyeMat(iris).clone(), true);
+    m.color.setRGB(0.1, 0.085, 0.08); m.specular.setHex(0x222222);
+    m.userData = { cast: false, receive: true };
+    EYES.set(key, m);
+    return m;
+  }
   const W = 256, H = 128, cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
@@ -214,7 +255,7 @@ function eyeMat(iris) {
   t.colorSpace = THREE.SRGBColorSpace;
   m = bend(new THREE.MeshPhongMaterial({ map: t, shininess: 80, specular: 0x555555 }), true);
   m.userData = { cast: false, receive: true };
-  EYES.set(iris, m);
+  EYES.set(key, m);
   return m;
 }
 const GLASS = new Map();
@@ -238,7 +279,8 @@ function glasses(kind, noArms = false) {
     };
     GLASS.set(kind, k);
   }
-  const zf = EYE.z - EYE.r - 0.015, sq = kind === 'sole';
+  // le lenti scure stanno un po' più vicine alla faccia: di lato si vede meno dietro
+  const zf = EYE.z - EYE.r - (kind === 'tonde' ? 0.015 : 0.011), sq = kind === 'sole';
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.receiveShadow = true; g.add(m); return m; };
   for (const s of [-1, 1]) {
     const x = s * (kind === 'diva' ? 0.058 : EYE.x);
@@ -316,7 +358,7 @@ function addEyes(r, cs) {
   if (r.eyes) return;
   r.eyes = true;
   if (!EYE_GEO) EYE_GEO = new THREE.SphereGeometry(EYE.r, 20, 14);
-  const em = eyeMat(cs.id === 'riccio' || cs.id === 'lama2' ? '#3d2414' : '#5a3818');
+  const em = eyeMat(cs.id === 'riccio' || cs.id === 'lama2' ? '#3d2414' : '#5a3818', cs.glasses === 'sole' || cs.glasses === 'diva');
   for (const s of [-1, 1]) {
     const e = new THREE.Mesh(EYE_GEO, em);
     e.position.set(s * EYE.x, EYE.y, EYE.z); e.rotation.y = s * 0.12; e.receiveShadow = true;
@@ -324,26 +366,44 @@ function addEyes(r, cs) {
   }
   if (cs.glasses) r.headS.add(glasses(cs.glasses, !!cs.hoodUp));
 }
+// la mesh di una parte: busto con la pelle (il torace segue il busto, l'orlo dei vestiti e le cosce seguono
+// le gambe), stinchi con la pelle solo per chi ha le caviglie
+function partMesh(r, k, geo) {
+  const skel = (k === 'shinL' || k === 'shinR') && r['skel' + k[4]];
+  const m = k === 'torso' ? new THREE.SkinnedMesh(geo, MAT.char) : skel ? legSkinned(geo, skel, MAT.char) : new THREE.Mesh(geo, MAT.char);
+  m.customDepthMaterial = DEPTH;
+  if (k === 'torso') { m.frustumCulled = false; m.bind(r.skeleton, I4); }
+  return m;
+}
 // aggiunge un livello di dettaglio a tutte le parti del personaggio
 function attach(r, G, level, cs) {
-  if (r.levels[level] || r.released) return;
+  if (!G || r.levels[level] || r.released) return;
   r.levels[level] = true;
   if (r._ready) { const f = r._ready; r._ready = null; Promise.resolve().then(f); }
   addEyes(r, cs);
-  for (const [k] of SLOTS) {
+  for (const [k, parent] of SLOTS) {
     const geo = G[k];
     if (!geo) continue;
-    // busto con la pelle: il torace segue il busto, l'orlo dei vestiti e le cosce seguono le gambe;
-    // stinchi con la pelle solo per chi ha le caviglie
-    const skel = (k === 'shinL' || k === 'shinR') && r['skel' + k[4]];
-    const m = k === 'torso' ? new THREE.SkinnedMesh(geo, MAT.char) : skel ? legSkinned(geo, skel, MAT.char) : new THREE.Mesh(geo, MAT.char);
-    m.castShadow = true; m.receiveShadow = true; m.customDepthMaterial = DEPTH;
-    if (k === 'torso') { m.frustumCulled = false; m.bind(r.skeleton, I4); }
-    r.lod[k].addLevel(m, level ? LOD_FAR : 0, 0.08);
+    // queste mesh si vedono e ricevono l'ombra; a farla è la copia leggera qui sotto
+    const m = partMesh(r, k, geo);
+    m.castShadow = false; m.receiveShadow = true; m.userData.noCast = true;
+    const lod = r.lod[k];
+    if (level === 2) {
+      // il primo piano prende il posto più vicino: il livello normale comincia da LOD_HI
+      for (const lv of lod.levels) if (lv.distance === 0) lv.distance = LOD_HI;
+      lod.addLevel(m, 0, 0.08);
+    } else lod.addLevel(m, level ? LOD_FAR : r.levels[2] ? LOD_HI : 0, 0.08);
+    if (level === 1) {
+      const sh = partMesh(r, k, geo);
+      sh.castShadow = true; sh.receiveShadow = false; sh.userData.shadowOnly = true;
+      sh.layers.set(SHADOW_LAYER);
+      r[parent].add(sh);
+    }
   }
 }
 // opts.ankles: caviglie e punta delle scarpe mobili (protagonista e maranza che inseguono);
-// opts.prio: priorità della costruzione (più bassa = prima: il protagonista, che nel negozio prova i capi, passa avanti)
+// opts.prio: priorità della costruzione (più bassa = prima: il protagonista, che nel negozio prova i capi, passa avanti);
+// opts.closeUp: anche il primo piano (livello 2), per chi viene inquadrato da vicino
 export function makeToonRig(sp, opts = {}) {
   const cs = charDef(sp.toon);
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
@@ -373,13 +433,14 @@ export function makeToonRig(sp, opts = {}) {
     }
   }
   for (const [k, parent] of SLOTS) { const l = new THREE.LOD(); r[parent].add(l); r.lod[k] = l; }
-  USE.set(sp.toon, (USE.get(sp.toon) || 0) + 1);
+  use(sp.toon, 1);
   r.ready = new Promise((res) => { r._ready = res; });
-  // prima il livello da lontano (si costruisce in un attimo), poi quello da vicino
-  for (const level of [1, 0]) {
+  // prima il livello da lontano (si costruisce in un attimo), poi quello da vicino; il primo piano per ultimo,
+  // dopo i modelli che servono subito a tutti (priorità 1,5: vedi l'avvio in main.js)
+  for (const level of opts.closeUp ? [1, 0, 2] : [1, 0]) {
     const G = DONE.get(keyOf(sp.toon, level));
     if (G) attach(r, G, level, cs);
-    else toonLoad(sp.toon, (level ? 0 : 0.5) + (opts.prio || 0), level).then((g) => attach(r, g, level, cs));
+    else toonLoad(sp.toon, level === 2 ? 1.5 : (level ? 0 : 0.5) + (opts.prio || 0), level).then((g) => attach(r, g, level, cs));
   }
   return r;
 }

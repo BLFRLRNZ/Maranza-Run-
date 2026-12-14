@@ -21,7 +21,7 @@ import { Brawl, FIGHT, CLEAR } from './brawl.js';
 import { makeClouds } from './sky.js';
 import { FX } from './fx.js';
 import * as LINES from './lines.js';
-import { toonPreload, toonStats } from './toon/toon.js';
+import { toonPreload, toonStats, SHADOW_LAYER } from './toon/toon.js';
 import { DRIP, DRIP_CATS, dripId, dripItem } from './toon/drip.js';
 
 const DEBUG = location.hash === '#debug';
@@ -88,6 +88,8 @@ Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, n
 sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.05; sun.shadow.radius = 2.2;
 sun.shadow.intensity = 0.72;
+// i personaggi fanno ombra con una copia leggera che sta su un piano a parte (vedi toon.js)
+sun.shadow.camera.layers.enable(SHADOW_LAYER);
 const SH_R = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN_DIR).normalize(), SH_U = new THREE.Vector3().crossVectors(SUN_DIR, SH_R);
 const _f = new THREE.Vector3(), _d = new THREE.Vector3();
 function placeSun() {
