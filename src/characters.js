@@ -456,7 +456,7 @@ export function poseRide(r, t) {
 export const HEROES = [
   { id: 'rider', name: 'Il Rider', price: 0, desc: 'Consegna anche mentre scappa.',
     spec: { toon: 'rider', skin: 2, hair: '#20160f', hairStyle: 'short', top: '#e2482d', vest: '#d9dde0', zip: '#9d2a19', pants: '#272b34', shoes: '#f3f3f3', sole: '#262626', cap: '#262626', backpack: 'cube', bpColor: '#e2482d' } },
-  { id: 'studente', name: 'Lo Studente', price: 2500, desc: 'Felpa, zaino e una tesi da finire.',
+  { id: 'studente', name: 'Lo Studente', price: 1500, desc: 'Felpa, zaino e una tesi da finire.',
     spec: { toon: 'studente', skin: 0, hair: '#5b3a22', hairStyle: 'puff', top: '#33457a', pants: '#cbb78c', shoes: '#ffffff', sole: '#d4d4d4', backpack: 'bag', bpColor: '#3a7d5c', glasses: 'thin', hood: true } },
   { id: 'bauscia', name: 'Il Bauscia', price: 7500, desc: 'Giacca, cravatta e ventiquattrore.',
     spec: { toon: 'bauscia', skin: 5, hair: '#1e1a17', hairStyle: 'slick', top: '#1f2638', shirt: '#ffffff', tie: '#c0262d', pants: '#1f2638', shoes: '#1a1410', sole: '#0d0d0d', glasses: 'sun', briefcase: '#6b4524' } },

@@ -632,11 +632,12 @@ function showHero() {
   if (cur && cur.toon === sp.toon) return;
   player.setHero(sp); shadowize(player.group);
 }
+// i capi di una categoria si vedono dal meno caro al più caro
 function renderShop() {
   const d = Save.data;
   UI.renderShop({
     tab: shopTab, heroes: HEROES, data: d, ups: shopUps(), viewHero,
-    cats: DRIP_CATS, cat: dripCat, items: DRIP.filter((it) => it.cat === dripCat), tryItem, wear: wearOf(d.sel), heroName: heroOf(d.sel).name,
+    cats: DRIP_CATS, cat: dripCat, items: DRIP.filter((it) => it.cat === dripCat).sort((x, y) => x.price - y.price), tryItem, wear: wearOf(d.sel), heroName: heroOf(d.sel).name,
   });
 }
 // la telecamera del negozio guarda il personaggio intero, o la parte dove va il capo (testa, busto, piedi)
